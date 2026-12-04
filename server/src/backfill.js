@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { uniqueCode } from './codes.js';
 import { connectDatabase } from './db.js';
 import { Match, MatchWatch, Team } from './matchModels.js';
+import { Moment } from './moments.js';
 import { loadGame } from './scoring.js';
 import { MatchPlayerStats, refreshMatchStats } from './stats.js';
 
@@ -54,11 +55,25 @@ export async function runBackfill() {
     }
   }
 
+  let momentsUpdated = 0;
+  const moments = await Moment.find({}).select('_id matchId matchVisibility').lean();
+  const matchVisibilityMap = new Map(matches.map((m) => [String(m._id), m.visibility || 'public']));
+  for (const moment of moments) {
+    const expectedVis = moment.matchId
+      ? matchVisibilityMap.get(String(moment.matchId)) || 'public'
+      : 'public';
+    if (moment.matchVisibility !== expectedVis) {
+      await Moment.updateOne({ _id: moment._id }, { $set: { matchVisibility: expectedVis } });
+      momentsUpdated += 1;
+    }
+  }
+
   return {
     teamsUpdated: teams.length,
     matchesScanned: matches.length,
     codesAssigned: updatedCodes,
     completedMatchesRecomputed: recomputed,
+    momentsUpdated,
   };
 }
 

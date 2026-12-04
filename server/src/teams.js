@@ -20,7 +20,7 @@ import { Match, Team } from './matchModels.js';
 import { User } from './models.js';
 import { publicFields } from './users.js';
 
-export const teamIdentity = 'name shortName logoUrl city createdBy inviteCode';
+export const teamIdentity = 'name shortName logoUrl city createdBy';
 const teamInput = z.object({
   name: text(70, 2),
   shortName: text(5, 2).transform((value) => value.toUpperCase()),
@@ -41,44 +41,76 @@ export async function getOwnedTeam(value, userId) {
   return team;
 }
 
-export function teamsRouter() {
+function stripInviteForNonOwner(team, userId) {
+  if (!team) return team;
+  const { inviteCode, ...rest } = team;
+  return userId && owned(team.createdBy, userId) ? { ...rest, inviteCode } : rest;
+}
+
+export function teamsRouter({ limiters } = {}) {
   const router = Router();
+  const noop = (_req, _res, next) => next();
+  const l = limiters || {};
   router.get('/mine', requireAuth, async (req, res) => {
     const teams = await Team.find({
       $or: [{ createdBy: req.userId }, { 'players.userId': req.userId }],
     })
-      .select(teamIdentity + ' players')
+      .select(teamIdentity + ' players inviteCode')
       .sort({ name: 1, _id: 1 })
       .lean();
     success(
       res,
-      teams.map(({ players, ...team }) => ({
-        ...team,
-        rosterSize: players.length,
-        isOwner: owned(team.createdBy, req.userId),
-      })),
+      teams.map(({ players, inviteCode, ...team }) => {
+        const isOwner = owned(team.createdBy, req.userId);
+        return {
+          ...team,
+          ...(isOwner ? { inviteCode } : {}),
+          rosterSize: players.length,
+          isOwner,
+        };
+      }),
     );
   });
 
-  router.post('/join', requireAuth, async (req, res) => {
+  router.post('/join', l.teamJoin || noop, requireAuth, async (req, res) => {
     const code = z
       .string()
       .trim()
       .transform((v) => v.replace(/\s+/g, '').toUpperCase())
       .refine((v) => v.length >= 4 && v.length <= 24, 'Enter a valid team code.')
       .parse(req.body?.code);
-    const team = await Team.findOne({ inviteCode: code });
-    if (!team) notFound(`No team found with code ${code}.`);
-    const already = team.players.some((p) => owned(p.userId, req.userId));
-    if (!already) {
-      const account = await User.findById(req.userId).select('playerRole').lean();
-      team.players.push({ userId: req.userId, role: account?.playerRole || 'all-rounder' });
-      await team.save();
+    const found = await Team.findOne({ inviteCode: code })
+      .select('_id createdBy players.userId')
+      .lean();
+    if (!found) notFound(`No team found with code ${code}.`);
+    const already = found.players.some((p) => owned(p.userId, req.userId));
+    if (already) {
+      const current = await withRoster(Team.findById(found._id)).lean();
+      return success(res, stripInviteForNonOwner(current, req.userId));
     }
-    success(res, await withRoster(Team.findById(team._id)).lean());
+    const account = await User.findById(req.userId).select('playerRole').lean();
+    const updated = await withRoster(
+      Team.findOneAndUpdate(
+        {
+          _id: found._id,
+          'players.59': { $exists: false },
+          'players.userId': { $ne: req.userId },
+        },
+        {
+          $push: {
+            players: { userId: req.userId, role: account?.playerRole || 'all-rounder' },
+          },
+        },
+        { new: true },
+      ),
+    ).lean();
+    if (!updated) {
+      throw new HttpError(409, 'The team roster is full (60 players max).', 'ROSTER_FULL');
+    }
+    success(res, stripInviteForNonOwner(updated, req.userId));
   });
 
-  router.get('/', async (req, res) => {
+  router.get('/', l.search || noop, async (req, res) => {
     const { q, mine, skip, limit } = z
       .object({ q: text(80).optional(), mine: z.enum(['true', 'false']).optional(), ...paging })
       .parse(req.query);
@@ -101,7 +133,7 @@ export function teamsRouter() {
       teams.map(({ players, ...team }) => ({ ...team, rosterSize: players.length })),
     );
   });
-  router.post('/', requireAuth, async (req, res) => {
+  router.post('/', l.createTeam || noop, requireAuth, async (req, res) => {
     const input = teamInput.parse(req.body);
     const inviteCode = await uniqueCode(Team, 'inviteCode');
     success(res, await Team.create({ ...input, inviteCode, createdBy: req.userId }), 201);
@@ -109,7 +141,13 @@ export function teamsRouter() {
   router.get('/:id', async (req, res) => {
     const team = await withRoster(Team.findById(id.parse(req.params.id))).lean();
     if (!team) notFound('We couldn’t find that team.');
-    success(res, team);
+    success(res, stripInviteForNonOwner(team, req.userId));
+  });
+  router.post('/:id/invite-code/rotate', requireAuth, async (req, res) => {
+    const team = await getOwnedTeam(req.params.id, req.userId);
+    team.inviteCode = await uniqueCode(Team, 'inviteCode');
+    await team.save();
+    success(res, { inviteCode: team.inviteCode });
   });
   router.patch('/:id', requireAuth, async (req, res) => {
     const team = await getOwnedTeam(req.params.id, req.userId);

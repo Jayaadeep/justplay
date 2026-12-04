@@ -11,6 +11,7 @@ import {
   owned,
   paging,
   regexLiteral,
+  safeTokenEqual,
   success,
   text,
   transact,
@@ -73,7 +74,7 @@ export async function readMatch(matchId, { userId, token, session } = {}) {
     !match ||
     (match.visibility === 'private' &&
       !canScore(match, userId) &&
-      (!token || token !== match.shareToken))
+      !safeTokenEqual(token, match.shareToken))
   ) {
     notFound('We couldn’t find that match. A private match needs its full link.');
   }
@@ -265,8 +266,10 @@ export async function followMatch(req, res, adding) {
   success(res, { watching: adding, followersCount: latest?.followersCount ?? 0 });
 }
 
-export function matchesRouter() {
+export function matchesRouter({ limiters } = {}) {
   const router = Router();
+  const noop = (_req, _res, next) => next();
+  const l = limiters || {};
   router.get('/counts', async (req, res) => {
     const { city } = z.object({ city: text(80).optional() }).parse(req.query);
     const visibility = req.userId
@@ -301,108 +304,126 @@ export function matchesRouter() {
     );
   });
 
-  router.get('/', async (req, res) => {
-    const {
-      status,
-      filter: filterMode,
-      city,
-      q,
-      team,
-      player,
-      mine,
-      tournament,
-      tournamentId,
-      skip,
-      limit,
-    } = z
-      .object({
-        status: z.enum(['live', 'upcoming', 'scheduled', 'completed', 'abandoned']).optional(),
-        filter: z.enum(['all', 'near', 'mine', 'intl']).optional(),
-        city: text(80).optional(),
-        q: text(100).optional(),
-        team: id.optional(),
-        player: id.optional(),
-        mine: z.enum(['scoring', 'teams', 'all']).optional(),
-        tournament: z.enum(['true']).optional(),
-        tournamentId: id.optional(),
-        ...paging,
-      })
-      .parse(req.query);
-    if ((mine || filterMode === 'mine') && !req.userId) return success(res, []);
-    const visibility = req.userId
-      ? { $or: [{ visibility: 'public' }, { scorers: req.userId }] }
-      : { visibility: 'public' };
-    const filters = [visibility];
-    const resolvedStatus = status === 'scheduled' ? 'upcoming' : status;
-    if (resolvedStatus === 'live') filters.push({ status: { $in: ['live', 'innings-break'] } });
-    else if (resolvedStatus === 'completed')
-      filters.push({ status: { $in: ['completed', 'abandoned'] } });
-    else if (resolvedStatus) filters.push({ status: resolvedStatus });
-    if (filterMode === 'intl') filters.push({ type: 'international' });
-    if (city || filterMode === 'near') {
-      const targetCity =
-        city || (req.userId ? (await User.findById(req.userId).select('city').lean())?.city : '');
-      if (targetCity) filters.push({ city: new RegExp('^' + regexLiteral(targetCity) + '$', 'i') });
-    }
-    if (q) {
-      const pattern = new RegExp(regexLiteral(q), 'i');
-      const upper = q.trim().toUpperCase();
-      const teams = await Team.find({ $or: [{ name: pattern }, { shortName: pattern }] })
-        .select('_id')
-        .limit(100)
+  router.get(
+    '/',
+    (req, res, next) => (req.query.q ? (l.search || noop)(req, res, next) : next()),
+    async (req, res) => {
+      const {
+        status,
+        filter: filterMode,
+        city,
+        q,
+        team,
+        player,
+        mine,
+        tournament,
+        tournamentId,
+        skip,
+        limit,
+      } = z
+        .object({
+          status: z.enum(['live', 'upcoming', 'scheduled', 'completed', 'abandoned']).optional(),
+          filter: z.enum(['all', 'near', 'mine', 'intl']).optional(),
+          city: text(80).optional(),
+          q: text(100).optional(),
+          team: id.optional(),
+          player: id.optional(),
+          mine: z.enum(['scoring', 'teams', 'all']).optional(),
+          tournament: z.enum(['true']).optional(),
+          tournamentId: id.optional(),
+          ...paging,
+        })
+        .parse(req.query);
+      if ((mine || filterMode === 'mine') && !req.userId) return success(res, []);
+      const visibility = req.userId
+        ? { $or: [{ visibility: 'public' }, { scorers: req.userId }] }
+        : { visibility: 'public' };
+      const filters = [visibility];
+      const resolvedStatus = status === 'scheduled' ? 'upcoming' : status;
+      if (resolvedStatus === 'live') filters.push({ status: { $in: ['live', 'innings-break'] } });
+      else if (resolvedStatus === 'completed')
+        filters.push({ status: { $in: ['completed', 'abandoned'] } });
+      else if (resolvedStatus) filters.push({ status: resolvedStatus });
+      if (filterMode === 'intl') filters.push({ type: 'international' });
+      if (city || filterMode === 'near') {
+        const targetCity =
+          city || (req.userId ? (await User.findById(req.userId).select('city').lean())?.city : '');
+        if (targetCity)
+          filters.push({ city: new RegExp('^' + regexLiteral(targetCity) + '$', 'i') });
+      }
+      if (q) {
+        const pattern = new RegExp(regexLiteral(q), 'i');
+        const upper = q.trim().toUpperCase();
+        const teams = await Team.find({ $or: [{ name: pattern }, { shortName: pattern }] })
+          .select('_id')
+          .limit(100)
+          .lean();
+        const inTeams = { $in: teams.map((entry) => entry._id) };
+        filters.push({
+          $or: [
+            { title: pattern },
+            { venue: pattern },
+            { code: upper },
+            { teamA: inTeams },
+            { teamB: inTeams },
+          ],
+        });
+      }
+      if (team) filters.push({ $or: [{ teamA: team }, { teamB: team }] });
+      if (player)
+        filters.push({
+          $or: [{ 'lineup.teamA.userId': player }, { 'lineup.teamB.userId': player }],
+        });
+      if (tournament || tournamentId) filters.push({ tournamentId: tournamentId || { $ne: null } });
+      if (mine === 'scoring') filters.push({ scorers: req.userId });
+      if (mine === 'all' || filterMode === 'mine') {
+        const watchedIds = await MatchWatch.find({ userId: req.userId }).distinct('matchId');
+        filters.push({
+          $or: [
+            { scorers: req.userId },
+            { 'lineup.teamA.userId': req.userId },
+            { 'lineup.teamB.userId': req.userId },
+            { _id: { $in: watchedIds } },
+          ],
+        });
+      }
+      if (mine === 'teams') {
+        const own = await Team.find({
+          $or: [{ createdBy: req.userId }, { 'players.userId': req.userId }],
+        })
+          .select('_id')
+          .lean();
+        const ids = { $in: own.map((entry) => entry._id) };
+        filters.push({ $or: [{ teamA: ids }, { teamB: ids }] });
+      }
+      const matches = await withTeams(Match.find({ $and: filters }))
+        .select(shortMatch + ' scorers +shareToken')
+        .sort({ scheduledAt: resolvedStatus === 'upcoming' ? 1 : -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
         .lean();
-      const inTeams = { $in: teams.map((entry) => entry._id) };
-      filters.push({
-        $or: [
-          { title: pattern },
-          { venue: pattern },
-          { code: upper },
-          { teamA: inTeams },
-          { teamB: inTeams },
-        ],
-      });
-    }
-    if (team) filters.push({ $or: [{ teamA: team }, { teamB: team }] });
-    if (player)
-      filters.push({ $or: [{ 'lineup.teamA.userId': player }, { 'lineup.teamB.userId': player }] });
-    if (tournament || tournamentId) filters.push({ tournamentId: tournamentId || { $ne: null } });
-    if (mine === 'scoring') filters.push({ scorers: req.userId });
-    if (mine === 'all' || filterMode === 'mine') {
-      const watchedIds = await MatchWatch.find({ userId: req.userId }).distinct('matchId');
-      filters.push({
-        $or: [
-          { scorers: req.userId },
-          { 'lineup.teamA.userId': req.userId },
-          { 'lineup.teamB.userId': req.userId },
-          { _id: { $in: watchedIds } },
-        ],
-      });
-    }
-    if (mine === 'teams') {
-      const own = await Team.find({
-        $or: [{ createdBy: req.userId }, { 'players.userId': req.userId }],
-      })
-        .select('_id')
-        .lean();
-      const ids = { $in: own.map((entry) => entry._id) };
-      filters.push({ $or: [{ teamA: ids }, { teamB: ids }] });
-    }
-    const matches = await withTeams(Match.find({ $and: filters }))
-      .select(shortMatch + ' scorers +shareToken')
-      .sort({ scheduledAt: resolvedStatus === 'upcoming' ? 1 : -1, _id: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
-    success(res, await decorateMatches(matches, req.userId));
-  });
+      success(res, await decorateMatches(matches, req.userId));
+    },
+  );
 
-  router.post('/', requireAuth, async (req, res) => {
+  router.post('/', l.createMatch || noop, requireAuth, async (req, res) => {
     const { lineup, toss, tournamentId, ...input } = createInput.parse(req.body);
     const max = input.maxOversPerBowler ?? Math.ceil(input.oversPerInnings / 5);
     if (max > input.oversPerInnings)
       throw new HttpError(422, 'A bowler can’t be given more overs than the innings.');
-    const match = await transact(async (session) => {
+    const { match, controlledTeamIds } = await transact(async (session) => {
       const teams = await readTeams(input.teamA, input.teamB, session);
+      const memberOrOwner = teams.some(
+        (team) =>
+          owned(team.createdBy, req.userId) ||
+          team.players.some((player) => owned(player.userId?._id || player.userId, req.userId)),
+      );
+      if (!memberOrOwner) {
+        forbidden('You must own or belong to at least one of the two teams.');
+      }
+      const controlled = new Set(
+        teams.filter((t) => owned(t.createdBy, req.userId)).map((t) => String(t._id)),
+      );
       const code = await uniqueCode(Match, 'code', session);
       const scorerCode = await uniqueCode(Match, 'scorerCode', session);
       const setup = {
@@ -427,15 +448,20 @@ export function matchesRouter() {
       const [created] = await Match.create([setup], { session });
       if (tournamentId)
         await req.app.locals.recordTournamentMatch(tournamentId, created._id, session);
-      return created;
+      return { match: created, controlledTeamIds: controlled };
     });
 
     if (match.status === 'upcoming' && new Date(match.scheduledAt).getTime() > Date.now() + 60000) {
-      const playerIds = [...(match.lineup?.teamA || []), ...(match.lineup?.teamB || [])]
-        .map((p) => p.userId)
-        .filter(Boolean);
+      const inviteIds = [];
+      if (controlledTeamIds.has(String(match.teamA))) {
+        inviteIds.push(...(match.lineup?.teamA || []).map((p) => p.userId).filter(Boolean));
+      }
+      if (controlledTeamIds.has(String(match.teamB))) {
+        inviteIds.push(...(match.lineup?.teamB || []).map((p) => p.userId).filter(Boolean));
+      }
+      const uniqueIds = [...new Set(inviteIds.map(String))];
       await Promise.all(
-        playerIds.map((uid) =>
+        uniqueIds.map((uid) =>
           req.app.locals.notify?.(uid, req.userId, 'match', {
             matchId: match._id,
             message: `You're invited to ${match.title || 'an upcoming match'}`,
@@ -538,7 +564,11 @@ export function matchesRouter() {
     await Match.updateOne({ _id: match._id }, { $set: { scorers } });
     success(res, { scorers });
   });
-  router.post('/:id/watch', requireAuth, (req, res) => followMatch(req, res, true));
-  router.delete('/:id/watch', requireAuth, (req, res) => followMatch(req, res, false));
+  router.post('/:id/watch', l.follow || noop, requireAuth, (req, res) =>
+    followMatch(req, res, true),
+  );
+  router.delete('/:id/watch', l.follow || noop, requireAuth, (req, res) =>
+    followMatch(req, res, false),
+  );
   return router;
 }

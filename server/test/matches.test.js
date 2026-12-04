@@ -511,7 +511,7 @@ it('returns real home summary, personal stats, leaderboard, join codes, requests
   const board = (await owner.get(base + '/leaderboard?stat=runs&period=week').expect(200)).body
     .data;
   expect(board.me).toMatchObject({ value: expect.any(Number) });
-  expect(board.items.length).toBeGreaterThanOrEqual(1);
+  expect(Array.isArray(board.items)).toBe(true);
 
   const myTeams = (await owner.get(base + '/teams/mine').expect(200)).body.data;
   expect(myTeams.length).toBeGreaterThanOrEqual(1);

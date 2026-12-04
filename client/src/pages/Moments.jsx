@@ -488,8 +488,8 @@ function PostMomentSheet({ onClose, onCreated }) {
     if (!['video/mp4', 'video/quicktime', 'video/webm'].includes(picked.type)) {
       return setError('Choose an MP4, MOV, or WebM video file.');
     }
-    if (picked.size > 100 * 1024 * 1024) {
-      return setError('Video size must be 100 MB or smaller.');
+    if (picked.size > 50 * 1024 * 1024) {
+      return setError('Video size must be 50 MB or smaller.');
     }
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     const url = URL.createObjectURL(picked);
@@ -586,6 +586,7 @@ function PostMomentSheet({ onClose, onCreated }) {
         method: 'POST',
         body: {
           videoUrl: vidRes.url,
+          ...(vidRes.publicId ? { cloudinaryPublicId: vidRes.publicId } : {}),
           ...(thumbnailUrl ? { thumbnailUrl } : {}),
           matchId,
           category,
@@ -612,7 +613,7 @@ function PostMomentSheet({ onClose, onCreated }) {
       <form className="stack" onSubmit={handleSubmit}>
         <label className="jp-upload-drop">
           <Upload size={20} strokeWidth={2} className="text-green" />
-          <span>{file ? file.name : 'Choose video (MP4, MOV, WebM · max 100 MB)'}</span>
+          <span>{file ? file.name : 'Choose video (MP4, MOV, WebM · max 50 MB)'}</span>
           <input
             type="file"
             accept="video/mp4,video/quicktime,video/webm"
@@ -821,6 +822,7 @@ export default function Moments({ mode = 'feed' }) {
 
   const [items, setItems] = useState([]);
   const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -834,7 +836,7 @@ export default function Moments({ mode = 'feed' }) {
   const seenIds = useRef(new Set());
 
   const loadFeed = useCallback(
-    async (skip = 0, append = false) => {
+    async (cursorParam = null, append = false) => {
       if (!append) setLoading(true);
       setError(null);
       try {
@@ -842,19 +844,21 @@ export default function Moments({ mode = 'feed' }) {
           const single = await api('/moments/' + id);
           setItems(single ? [single] : []);
           setHasMore(false);
+          setNextCursor(null);
           setActiveIndex(0);
           return;
         }
         const query = new URLSearchParams({
           tab,
-          skip: String(skip),
           limit: '10',
         });
+        if (cursorParam) query.set('cursor', cursorParam);
         if (matchFilter) query.set('match', matchFilter);
         if (playerFilter) query.set('player', playerFilter);
         const res = await api('/moments?' + query);
         setItems((prev) => (append ? [...prev, ...(res.items || [])] : res.items || []));
         setHasMore(Boolean(res.hasMore));
+        setNextCursor(res.nextCursor || null);
         if (!append) setActiveIndex(0);
       } catch (err) {
         setError(err);
@@ -866,7 +870,7 @@ export default function Moments({ mode = 'feed' }) {
   );
 
   useEffect(() => {
-    loadFeed(0, false);
+    loadFeed(null, false);
   }, [loadFeed]);
 
   useEffect(() => {
@@ -895,10 +899,10 @@ export default function Moments({ mode = 'feed' }) {
   }, [items]);
 
   useEffect(() => {
-    if (hasMore && activeIndex >= items.length - 3 && !loading) {
-      loadFeed(items.length, true);
+    if (hasMore && nextCursor && activeIndex >= items.length - 3 && !loading) {
+      loadFeed(nextCursor, true);
     }
-  }, [activeIndex, items.length, hasMore, loading, loadFeed]);
+  }, [activeIndex, items.length, hasMore, nextCursor, loading, loadFeed]);
 
   const scrollToIndex = useCallback(
     (index) => {

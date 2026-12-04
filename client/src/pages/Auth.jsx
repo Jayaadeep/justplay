@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, matchPath, parsePath, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { api, errorText, internalPath } from '../api';
@@ -16,14 +16,28 @@ function AuthForm({ mode }) {
   const signup = mode === 'register';
   const forgot = mode === 'forgot';
   const reset = mode === 'reset';
+  const verifyEmail = mode === 'verify';
   const signIn = useAuth((state) => state.signIn);
   const finish = usePrefs((state) => state.finishOnboarding);
   const [form, setForm] = useState({ name: '', identity: '', password: '' });
   const [visible, setVisible] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(verifyEmail);
   const [error, setError] = useState('');
   const [issues, setIssues] = useState({});
   const [done, setDone] = useState('');
+  useEffect(() => {
+    if (!verifyEmail) return;
+    const token = params.get('token');
+    if (!token) {
+      setError('This verification link is invalid.');
+      setBusy(false);
+      return;
+    }
+    api('/auth/verify-email', { method: 'POST', body: { token } })
+      .then(() => setDone('Your email address is verified for password recovery.'))
+      .catch((err) => setError(errorText(err)))
+      .finally(() => setBusy(false));
+  }, [verifyEmail, params]);
   const input = (key) => ({
     value: form[key],
     error: issues[key],
@@ -42,14 +56,22 @@ function AuthForm({ mode }) {
       Number(form.password.length >= 8) +
       Number(/[A-Z]/.test(form.password) && /[0-9]/.test(form.password)) +
       Number(form.password.length >= 12 && /[^a-z0-9]/i.test(form.password));
-  const title = forgot ? 'Reset your password' : reset ? 'Choose a new password' : 'Let’s play';
-  const detail = forgot
-    ? 'We’ll send a reset link to your email.'
-    : reset
-      ? 'Use at least eight characters for your new password.'
-      : signup
-        ? 'Create your Just Play account.'
-        : 'Welcome back to Just Play.';
+  const title = verifyEmail
+    ? 'Verify your email'
+    : forgot
+      ? 'Reset your password'
+      : reset
+        ? 'Choose a new password'
+        : 'Let’s play';
+  const detail = verifyEmail
+    ? 'Confirming your email address…'
+    : forgot
+      ? 'We’ll send a reset link to your email.'
+      : reset
+        ? 'Use at least eight characters for your new password.'
+        : signup
+          ? 'Create your Just Play account.'
+          : 'Welcome back to Just Play.';
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
@@ -135,8 +157,19 @@ function AuthForm({ mode }) {
               <p className="form-notice">
                 <LockKeyhole size={19} /> {done}
               </p>
-              <Button to="/login" className="button-block">
-                Back to sign in
+              <Button to={verifyEmail ? '/settings' : '/login'} className="button-block">
+                {verifyEmail ? 'Back to settings' : 'Back to sign in'}
+              </Button>
+            </div>
+          ) : verifyEmail ? (
+            <div className="stack">
+              {error && (
+                <p className="form-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <Button to="/settings" variant="secondary" className="button-block">
+                Back to settings
               </Button>
             </div>
           ) : (
@@ -206,7 +239,7 @@ function AuthForm({ mode }) {
               </Button>
             </form>
           )}
-          {!forgot && !reset && (
+          {!forgot && !reset && !verifyEmail && (
             <>
               <div className="account-divider">or</div>
               <Button variant="ghost" to="/" className="button-block" onClick={finish}>

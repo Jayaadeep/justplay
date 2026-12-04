@@ -1,8 +1,18 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { requireAuth } from './auth.js';
-import { forbidden, HttpError, id, notFound, owned, success, transact } from './http.js';
-import { canScore, withTeams } from './matches.js';
+import {
+  forbidden,
+  HttpError,
+  id,
+  notFound,
+  owned,
+  safeTokenEqual,
+  success,
+  transact,
+} from './http.js';
+import { canScore, readMatch, withTeams } from './matches.js';
 import { GuestDismissal, Match, MatchRequest, MatchWatch, Team } from './matchModels.js';
 import { User } from './models.js';
 import { loadGame } from './scoring.js';
@@ -26,21 +36,36 @@ function fuzzyMatchName(guestName = '', accountName = '') {
   return g.includes(aFirst) || a.includes(g);
 }
 
-async function resolveByCode(rawCode) {
+async function resolveByCode(rawCode, { userId, token } = {}) {
   const clean = codeParam.parse(rawCode);
   const query = id.safeParse(rawCode.trim()).success
     ? { _id: rawCode.trim() }
     : { $or: [{ code: clean }, { scorerCode: clean }] };
-  const match = await withTeams(Match.findOne(query).populate('createdBy', 'name username')).lean();
+  const match = await withTeams(
+    Match.findOne(query).select('+shareToken +scorerCode').populate('createdBy', 'name username'),
+  ).lean();
   if (!match) notFound(`No match with code ${clean}. Check the code with the scorer.`);
+  if (
+    match.visibility === 'private' &&
+    !canScore(match, userId) &&
+    !safeTokenEqual(token, match.shareToken)
+  ) {
+    notFound(`No match with code ${clean}. Check the code with the scorer.`);
+  }
   const isScorerCode = match.scorerCode === clean;
   return { match, isScorerCode, clean };
 }
 
-export function joinRouter() {
+export function joinRouter({ limiters } = {}) {
   const router = Router();
-  router.get('/:code', async (req, res) => {
-    const { match, isScorerCode } = await resolveByCode(req.params.code);
+  const noop = (_req, _res, next) => next();
+  const l = limiters || {};
+  router.get('/:code', l.joinCode || noop, async (req, res) => {
+    const token = z.string().max(64).optional().parse(req.query.token);
+    const { match, isScorerCode } = await resolveByCode(req.params.code, {
+      userId: req.userId,
+      token,
+    });
     const uid = req.userId;
     const inLineup = Boolean(
       uid &&
@@ -100,17 +125,23 @@ export function joinRouter() {
     });
   });
 
-  router.post('/:code', async (req, res) => {
-    const { role, teamId, claimGuestId } = z
+  router.post('/:code', l.joinCode || noop, async (req, res) => {
+    const { role, teamId, claimGuestId, token } = z
       .object({
         role: z.enum(['viewer', 'player', 'coscorer']),
         teamId: id.optional(),
         claimGuestId: z.string().max(64).optional(),
+        token: z.string().max(64).optional(),
       })
       .parse(req.body);
-    const { match, isScorerCode } = await resolveByCode(req.params.code);
+    const shareToken = token || z.string().max(64).optional().parse(req.query.token);
+    const { match, isScorerCode } = await resolveByCode(req.params.code, {
+      userId: req.userId,
+      token: shareToken,
+    });
 
     if (role === 'viewer') {
+      await readMatch(String(match._id), { userId: req.userId, token: shareToken });
       if (req.userId) {
         const resWatch = await MatchWatch.updateOne(
           { matchId: match._id, userId: req.userId },
@@ -128,11 +159,27 @@ export function joinRouter() {
     if (role === 'coscorer' && !isScorerCode) {
       throw new HttpError(403, 'A co-scorer invite code is required for scoring access.');
     }
-    if (role === 'player' && !teamId && !claimGuestId) {
-      throw new HttpError(422, 'Choose which team you are playing for.');
+
+    const reqType = role === 'coscorer' ? 'coscorer' : claimGuestId ? 'claim' : 'player';
+    if (
+      ['player', 'claim'].includes(reqType) &&
+      ['completed', 'abandoned'].includes(match.status)
+    ) {
+      throw new HttpError(
+        409,
+        'You can only request to join an upcoming or live match.',
+        'CONFLICT',
+      );
     }
 
-    let reqType = role === 'coscorer' ? 'coscorer' : claimGuestId ? 'claim' : 'player';
+    const teamAId = match.teamA?._id || match.teamA;
+    const teamBId = match.teamB?._id || match.teamB;
+    if (reqType === 'player') {
+      if (!teamId || ![teamAId, teamBId].some((t) => owned(t, teamId))) {
+        throw new HttpError(422, 'Choose one of the two teams playing in this match.');
+      }
+    }
+
     let guestName = '';
     if (claimGuestId) {
       const slot = [...(match.lineup?.teamA || []), ...(match.lineup?.teamB || [])].find(
@@ -187,8 +234,10 @@ export function joinRouter() {
   return router;
 }
 
-export function requestsRouter() {
+export function requestsRouter({ limiters } = {}) {
   const router = Router();
+  const noop = (_req, _res, next) => next();
+  const l = limiters || {};
   router.get('/', requireAuth, async (req, res) => {
     const scoredMatches = await Match.find({ scorers: req.userId }).distinct('_id');
     if (!scoredMatches.length) return success(res, []);
@@ -205,15 +254,17 @@ export function requestsRouter() {
     success(res, list);
   });
 
-  router.post('/:id/approve', requireAuth, async (req, res) => {
+  router.post('/:id/approve', l.requests || noop, requireAuth, async (req, res) => {
     const reqId = id.parse(req.params.id);
     const updated = await transact(async (session) => {
       const request = await MatchRequest.findById(reqId).session(session);
       if (!request) notFound('We couldn’t find that request.');
-      if (request.status !== 'pending') return request;
       const match = await Match.findById(request.matchId).session(session);
       if (!match) notFound('That match no longer exists.');
       if (!canScore(match, req.userId)) forbidden('Only a match scorer can approve requests.');
+      if (request.status !== 'pending') {
+        throw new HttpError(409, 'This request has already been resolved.', 'CONFLICT');
+      }
 
       const requester = await User.findById(request.userId)
         .select('name avatarUrl playerRole')
@@ -241,35 +292,51 @@ export function requestsRouter() {
           await refreshMatchStats(match.toObject(), game, session);
         }
       } else if (request.type === 'player' && request.teamId) {
+        if (['completed', 'abandoned'].includes(match.status)) {
+          throw new HttpError(
+            409,
+            'Cannot approve player joins after the match ended.',
+            'CONFLICT',
+          );
+        }
+        const side = owned(match.teamA, request.teamId)
+          ? 'teamA'
+          : owned(match.teamB, request.teamId)
+            ? 'teamB'
+            : null;
+        if (!side) {
+          throw new HttpError(422, 'Team does not belong to this match.');
+        }
         const team = await Team.findById(request.teamId).session(session);
-        if (team) {
-          let rosterSlot = team.players.find((p) => owned(p.userId, request.userId));
-          if (!rosterSlot) {
-            team.players.push({
-              userId: request.userId,
-              role: requester?.playerRole || 'all-rounder',
-            });
-            await team.save({ session });
-            rosterSlot = team.players.at(-1);
+        if (!team) notFound('We couldn’t find that team.');
+
+        let lineupPlayerId = String(new mongoose.Types.ObjectId());
+        let playerRole = requester?.playerRole || 'all-rounder';
+        const existingSlot = team.players.find((p) => owned(p.userId, request.userId));
+        if (existingSlot) {
+          lineupPlayerId = String(existingSlot._id);
+          playerRole = existingSlot.role || playerRole;
+        } else if (owned(team.createdBy, req.userId)) {
+          if (team.players.length >= 60) {
+            throw new HttpError(409, 'The team roster is full (60 players max).', 'ROSTER_FULL');
           }
-          const side = owned(match.teamA, team._id)
-            ? 'teamA'
-            : owned(match.teamB, team._id)
-              ? 'teamB'
-              : null;
-          if (side && match.lineup?.[side]) {
-            const exists = match.lineup[side].some((p) => owned(p.userId, request.userId));
-            if (!exists) {
-              match.lineup[side].push({
-                playerId: String(rosterSlot._id),
-                userId: request.userId,
-                name: requester?.name || 'Player',
-                avatarUrl: requester?.avatarUrl || '',
-                role: rosterSlot.role,
-              });
-              match.playersPerSide = Math.max(match.playersPerSide, match.lineup[side].length);
-              await match.save({ session });
-            }
+          team.players.push({ userId: request.userId, role: playerRole });
+          await team.save({ session });
+          lineupPlayerId = String(team.players.at(-1)._id);
+        }
+
+        if (match.status === 'upcoming' && match.lineup?.[side]) {
+          const exists = match.lineup[side].some((p) => owned(p.userId, request.userId));
+          if (!exists) {
+            match.lineup[side].push({
+              playerId: lineupPlayerId,
+              userId: request.userId,
+              name: requester?.name || 'Player',
+              avatarUrl: requester?.avatarUrl || '',
+              role: playerRole,
+            });
+            match.playersPerSide = Math.max(match.playersPerSide, match.lineup[side].length);
+            await match.save({ session });
           }
         }
       }
@@ -289,41 +356,49 @@ export function requestsRouter() {
     success(res, updated);
   });
 
-  router.post('/:id/reject', requireAuth, async (req, res) => {
+  router.post('/:id/reject', l.requests || noop, requireAuth, async (req, res) => {
     const reqId = id.parse(req.params.id);
-    const request = await MatchRequest.findById(reqId);
-    if (!request) notFound('We couldn’t find that request.');
-    const match = await Match.findById(request.matchId).lean();
-    if (!match || !canScore(match, req.userId))
-      forbidden('Only a match scorer can reject requests.');
-    request.status = 'rejected';
-    request.resolvedBy = req.userId;
-    request.resolvedAt = new Date();
-    await request.save();
-    await req.app.locals.notify?.(request.userId, req.userId, 'request_rejected', {
-      matchId: request.matchId,
-      message: 'Your match request was declined',
-      link: '/match/' + request.matchId,
+    const rejected = await transact(async (session) => {
+      const request = await MatchRequest.findById(reqId).session(session);
+      if (!request) notFound('We couldn’t find that request.');
+      const match = await Match.findById(request.matchId).session(session).lean();
+      if (!match) notFound('That match no longer exists.');
+      if (!canScore(match, req.userId)) forbidden('Only a match scorer can reject requests.');
+      if (request.status !== 'pending') {
+        throw new HttpError(409, 'This request has already been resolved.', 'CONFLICT');
+      }
+      request.status = 'rejected';
+      request.resolvedBy = req.userId;
+      request.resolvedAt = new Date();
+      await request.save({ session });
+      return request;
     });
-    success(res, request);
+    await req.app.locals.notify?.(rejected.userId, req.userId, 'request_rejected', {
+      matchId: rejected.matchId,
+      message: 'Your match request was declined',
+      link: '/match/' + rejected.matchId,
+    });
+    success(res, rejected);
   });
   return router;
 }
 
-export function claimsRouter() {
+export function claimsRouter({ limiters } = {}) {
   const router = Router();
+  const noop = (_req, _res, next) => next();
+  const l = limiters || {};
   router.get('/suggestions', requireAuth, async (req, res) => {
     const account = await User.findById(req.userId).select('name city').lean();
     if (!account) return success(res, []);
     const [dismissed, pending, statsRows] = await Promise.all([
       GuestDismissal.find({ userId: req.userId }).lean(),
       MatchRequest.find({ userId: req.userId, type: 'claim', status: 'pending' }).lean(),
-      MatchPlayerStats.find({ isGuest: true })
+      MatchPlayerStats.find({ isGuest: true, isPublic: true })
         .sort({ date: -1 })
         .limit(80)
         .populate({
           path: 'matchId',
-          select: 'title code venue scheduledAt teamA teamB status',
+          select: 'title code venue scheduledAt teamA teamB status visibility',
           populate: [{ path: 'teamA teamB', select: 'name shortName' }],
         })
         .lean(),
@@ -332,7 +407,7 @@ export function claimsRouter() {
     const pendingSet = new Set(pending.map((p) => `${p.matchId}:${p.targetPlayerId}`));
     const suggestions = [];
     for (const row of statsRows) {
-      if (!row.matchId) continue;
+      if (!row.matchId || row.matchId.visibility === 'private') continue;
       const key = `${row.matchId._id}:${row.playerId}`;
       if (dismissedSet.has(key) || pendingSet.has(key)) continue;
       if (fuzzyMatchName(row.playerName, account.name)) {
@@ -351,12 +426,18 @@ export function claimsRouter() {
     success(res, suggestions);
   });
 
-  router.post('/', requireAuth, async (req, res) => {
+  router.post('/', l.requests || noop, requireAuth, async (req, res) => {
     const { matchId, playerId } = z
       .object({ matchId: id, playerId: z.string().min(1).max(64) })
       .parse(req.body);
+    await readMatch(matchId, { userId: req.userId });
     const match = await Match.findById(matchId).populate('teamA teamB', 'shortName').lean();
-    if (!match) notFound('We couldn’t find that match.');
+    if (!match || match.visibility === 'private') {
+      notFound('We couldn’t find that match.');
+    }
+    if (match.status === 'abandoned') {
+      throw new HttpError(409, 'Stats cannot be claimed for abandoned matches.', 'CONFLICT');
+    }
     const slot = [...(match.lineup?.teamA || []), ...(match.lineup?.teamB || [])].find(
       (p) => p.playerId === playerId && !p.userId,
     );

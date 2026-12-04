@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Router } from 'express';
 import { z } from 'zod';
+import { config } from './config.js';
 import { id, notFound, owned, paging, success } from './http.js';
 import { Match, Team } from './matchModels.js';
 import { model, ref, Schema, timestamps, User } from './models.js';
@@ -11,6 +12,9 @@ const line = new Schema({
   playerId: { type: String, required: true },
   playerName: { type: String, default: '' },
   isGuest: { type: Boolean, default: false },
+  isPublic: { type: Boolean, default: true, index: true },
+  oversPerInnings: { type: Number, default: 0 },
+  minRegisteredPerSide: { type: Number, default: 0 },
   teamName: { type: String, default: '' },
   teamShortName: { type: String, default: '' },
   tournamentId: ref('Tournament'),
@@ -113,8 +117,15 @@ export function perMatchLines(match, game, teamMeta = {}) {
         for (const key of ['catches', 'stumpings', 'runOuts']) row[key] += fielding[key];
     }
   }
+  const regA = (match.lineup?.teamA || []).filter((p) => Boolean(p.userId)).length;
+  const regB = (match.lineup?.teamB || []).filter((p) => Boolean(p.userId)).length;
+  const minRegisteredPerSide = Math.min(regA, regB);
+  const isPublic = match.visibility !== 'private';
   return [...byId.values()].map((record) => ({
     ...record,
+    isPublic,
+    oversPerInnings: Number(match.oversPerInnings || 0),
+    minRegisteredPerSide,
     countsForStats: match.countsForStats !== false,
     date: match.completedAt || new Date(),
     city: (match.city || '').toLowerCase(),
@@ -254,7 +265,13 @@ export const leaderInput = z.object({
 async function runLeaderboardQuery({ field, period, city, tournamentId, skip, limit, userId }) {
   const filter = { countsForStats: { $ne: false } };
   if (city) filter.city = city.toLowerCase();
-  if (tournamentId) filter.tournamentId = new mongoose.Types.ObjectId(tournamentId);
+  if (tournamentId) {
+    filter.tournamentId = new mongoose.Types.ObjectId(tournamentId);
+  } else {
+    filter.isPublic = true;
+    filter.oversPerInnings = { $gte: config.leaderboardMinOvers };
+    filter.minRegisteredPerSide = { $gte: config.leaderboardMinRegisteredPerSide };
+  }
   const start = periodStart(period);
   if (start) filter.date = { $gte: start };
 
@@ -395,9 +412,14 @@ export function statsRouter() {
     const userId = id.parse(req.params.id);
     if (!(await User.exists({ _id: userId, deletedAt: null })))
       notFound('We couldn’t find that player.');
+    const recentFilter = {
+      userId,
+      countsForStats: { $ne: false },
+      ...(req.userId && owned(userId, req.userId) ? {} : { isPublic: true }),
+    };
     const [career, recent] = await Promise.all([
       PlayerStats.findOne({ userId }).select('matches batting bowling fielding updatedAt').lean(),
-      MatchPlayerStats.find({ userId, countsForStats: { $ne: false } })
+      MatchPlayerStats.find(recentFilter)
         .sort({ date: -1, _id: -1 })
         .limit(18)
         .select('matchId runs wickets date')

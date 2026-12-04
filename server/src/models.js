@@ -25,6 +25,7 @@ const userSchema = new Schema(
     followingCount: { type: Number, default: 0 },
     profileComplete: { type: Boolean, default: false },
     isAdmin: { type: Boolean, default: false, select: false },
+    tokenVersion: { type: Number, default: 0 },
     deletedAt: Date,
     preferences: {
       notifications: { type: Boolean, default: true },
@@ -55,6 +56,17 @@ const resetSchema = new Schema(
   timestamps,
 );
 export const PasswordReset = model('PasswordReset', resetSchema);
+
+const emailVerificationSchema = new Schema(
+  {
+    userId: ref('User', { required: true, unique: true }),
+    email: { type: String, required: true },
+    digest: { type: String, required: true, unique: true },
+    expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
+  },
+  timestamps,
+);
+export const EmailVerification = model('EmailVerification', emailVerificationSchema);
 
 const followSchema = new Schema(
   {

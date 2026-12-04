@@ -32,6 +32,7 @@ import {
   Sheet,
 } from '../components/ui';
 import { useDebounce, useResource } from '../hooks';
+import { copyLink } from '../share';
 import { notify, notifyError, useAuth } from '../store';
 import './matches.css';
 
@@ -372,6 +373,18 @@ function TeamDetail({ id }) {
       setBusy(false);
     }
   }
+  async function rotateInvite() {
+    setBusy(true);
+    try {
+      const updated = await api(`/teams/${id}/invite-code/rotate`, { method: 'POST' });
+      team.setData((cur) => ({ ...cur, inviteCode: updated.inviteCode }));
+      notify('Invite code rotated');
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className="page stack-lg">
       <PageHeading title={team.data.name} back="/teams" />
@@ -381,7 +394,7 @@ function TeamDetail({ id }) {
           <strong>{team.data.name}</strong>
           <p className="muted">
             {team.data.city} · {team.data.players.length} players
-            {team.data.inviteCode ? ` · Code ${team.data.inviteCode}` : ''}
+            {owner && team.data.inviteCode ? ` · Invite ${team.data.inviteCode}` : ''}
           </p>
         </div>
         <div className="team-record">
@@ -395,9 +408,24 @@ function TeamDetail({ id }) {
           </p>
         </div>
         {owner && (
-          <Button className="team-edit" variant="secondary" onClick={() => setSheet('team')}>
-            <Pencil size={18} /> Edit team
-          </Button>
+          <div className="team-edit inline wrap">
+            {team.data.inviteCode && (
+              <>
+                <Button
+                  variant="ghost"
+                  onClick={() => copyLink(team.data.inviteCode).then(() => notify('Code copied'))}
+                >
+                  Copy code
+                </Button>
+                <Button variant="ghost" disabled={busy} onClick={rotateInvite}>
+                  Rotate code
+                </Button>
+              </>
+            )}
+            <Button variant="secondary" onClick={() => setSheet('team')}>
+              <Pencil size={18} /> Edit team
+            </Button>
+          </div>
         )}
       </div>
       <section>

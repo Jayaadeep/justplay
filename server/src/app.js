@@ -6,8 +6,10 @@ import compression from 'compression';
 import cors from 'cors';
 import helmet from 'helmet';
 import { config, isAllowedOrigin, isProduction, root } from './config.js';
+import { adminRouter } from './admin.js';
 import { authRouter, optionalAuth, requireAuth, stubMailer } from './auth.js';
-import { mediaRouter, uploads } from './media.js';
+import { createLimiters } from './limits.js';
+import { deleteMomentMedia, mediaRouter, uploads } from './media.js';
 import { Moment, momentsRouter } from './moments.js';
 import { createNotification, notificationsRouter } from './notifications.js';
 import { leaderboard, leaderInput, MatchPlayerStats, statsRouter } from './stats.js';
@@ -34,6 +36,7 @@ import { errorHandler, HttpError, notFound, regexLiteral, success, text } from '
 
 export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !== 'test' } = {}) {
   const app = express();
+  const limiters = createLimiters(limits);
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   app.use(compression());
@@ -42,6 +45,7 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
       contentSecurityPolicy: isProduction
         ? {
             directives: {
+              'default-src': ["'self'"],
               'connect-src': [
                 "'self'",
                 config.clientOrigin,
@@ -50,6 +54,8 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
               ],
               'img-src': ["'self'", 'data:', 'blob:', 'https:'],
               'media-src': ["'self'", 'blob:', 'https:'],
+              'frame-ancestors': ["'none'"],
+              'form-action': ["'self'"],
             },
           }
         : false,
@@ -78,13 +84,16 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
     app.use('/uploads', express.static(uploads, { immutable: true, maxAge: '30d' }));
 
   const api = express.Router();
+  api.use(limiters.globalApi);
   api.get('/health', (_req, res) => success(res, { status: 'ready' }));
-  api.use('/auth', authRouter({ mailer, limits }));
-  api.use('/users', usersRouter());
+  app.locals.mailer = mailer;
+  app.locals.deleteMomentMedia = deleteMomentMedia;
+  api.use('/auth', authRouter({ mailer, limiters }));
+  api.use('/users', usersRouter({ limiters }));
   api.use('/media', mediaRouter());
-  api.use('/teams', teamsRouter());
+  api.use('/teams', teamsRouter({ limiters }));
   app.locals.matchState = loadGame;
-  app.locals.momentCount = (matchId) => Moment.countDocuments({ matchId });
+  app.locals.momentCount = (matchId) => Moment.countDocuments({ matchId, isHidden: { $ne: true } });
   app.locals.teamInTournament = (teamId, session) =>
     Tournament.exists({ teams: teamId }).session(session);
   app.locals.attachTournament = attachTournament;
@@ -97,15 +106,20 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
     success(res, await leaderboard({ ...leaderInput.parse(req.query), userId: req.userId })),
   );
   api.use('/tournaments', tournamentsRouter());
-  api.use('/moments', momentsRouter());
+  api.use('/moments', momentsRouter({ limiters }));
   api.use('/notifications', notificationsRouter());
-  api.use('/join', joinRouter());
-  api.use('/requests', requestsRouter());
-  api.use('/claims', claimsRouter());
-  api.post('/follow/match/:id', requireAuth, (req, res) => followMatch(req, res, true));
-  api.delete('/follow/match/:id', requireAuth, (req, res) => followMatch(req, res, false));
+  api.use('/join', joinRouter({ limiters }));
+  api.use('/requests', requestsRouter({ limiters }));
+  api.use('/claims', claimsRouter({ limiters }));
+  api.use('/admin', adminRouter());
+  api.post('/follow/match/:id', limiters.follow, requireAuth, (req, res) =>
+    followMatch(req, res, true),
+  );
+  api.delete('/follow/match/:id', limiters.follow, requireAuth, (req, res) =>
+    followMatch(req, res, false),
+  );
 
-  api.get('/search', async (req, res) => {
+  api.get('/search', limiters.search, async (req, res) => {
     const q = text(80, 2).parse(req.query.q || '');
     const pattern = new RegExp(regexLiteral(q), 'i');
     const cleanCode = q.replace(/\s+/g, '').toUpperCase();
@@ -224,6 +238,7 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
           .lean(),
         MatchPlayerStats.countDocuments({
           isGuest: true,
+          isPublic: true,
           playerName: new RegExp('^' + regexLiteral((user?.name || '').split(/\s+/)[0] || ''), 'i'),
         }),
       ]);
@@ -264,7 +279,7 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
     });
   });
 
-  api.use('/matches', matchesRouter(), scoringRouter());
+  api.use('/matches', matchesRouter({ limiters }), scoringRouter());
   api.use((_req, _res) => notFound('That API route doesn’t exist.'));
   app.use('/api/v1', api);
   const clientDist = join(root, 'client/dist');

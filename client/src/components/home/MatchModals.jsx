@@ -86,7 +86,9 @@ export function JoinPreviewSheet({ code, onClose }) {
     let cancelled = false;
     setLoading(true);
     setError('');
-    api('/join/' + encodeURIComponent(code))
+    const urlToken = new URLSearchParams(window.location.search).get('token');
+    const q = urlToken ? '?token=' + encodeURIComponent(urlToken) : '';
+    api('/join/' + encodeURIComponent(code) + q)
       .then((data) => {
         if (!cancelled) {
           setPreview(data);
@@ -109,10 +111,11 @@ export function JoinPreviewSheet({ code, onClose }) {
 
   async function watchLive() {
     setBusy(true);
+    const urlToken = new URLSearchParams(window.location.search).get('token');
     try {
       await api('/join/' + encodeURIComponent(code), {
         method: 'POST',
-        body: { role: 'viewer' },
+        body: { role: 'viewer', ...(urlToken ? { token: urlToken } : {}) },
       });
       navigate(matchPath(preview.match));
       onClose();
@@ -130,15 +133,21 @@ export function JoinPreviewSheet({ code, onClose }) {
     }
     setBusy(true);
     try {
-      const body =
-        role === 'coscorer'
-          ? { role: 'coscorer' }
-          : {
-              role: 'player',
-              teamId: teamChoice,
-              ...(claimId ? { claimGuestId: claimId } : {}),
-            };
-      await api('/join/' + encodeURIComponent(code), { method: 'POST', body });
+      if (completed && claimId) {
+        await api('/claims', { method: 'POST', body: { matchId: m._id, playerId: claimId } });
+      } else {
+        const urlToken = new URLSearchParams(window.location.search).get('token');
+        const body =
+          role === 'coscorer'
+            ? { role: 'coscorer', ...(urlToken ? { token: urlToken } : {}) }
+            : {
+                role: 'player',
+                teamId: teamChoice,
+                ...(claimId ? { claimGuestId: claimId } : {}),
+                ...(urlToken ? { token: urlToken } : {}),
+              };
+        await api('/join/' + encodeURIComponent(code), { method: 'POST', body });
+      }
       setPendingMsg('Pending approval from ' + preview.match.scorerName);
       notify('Request sent to scorer');
     } catch (err) {

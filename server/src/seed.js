@@ -1,5 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { applyAction, createGame, gameDefinition } from '@just-play/cricket';
+import { isProduction } from './config.js';
 import { connectDatabase } from './db.js';
 import { BallEvent, Match, Team } from './matchModels.js';
 import { User } from './models.js';
@@ -16,13 +18,18 @@ const demoMoments = [
 ];
 
 async function run() {
+  if (isProduction && process.env.ALLOW_SEED !== 'true') {
+    throw new Error('Refusing to run seed in production unless ALLOW_SEED=true.');
+  }
   const disconnect = await connectDatabase();
   try {
     if (await Moment.exists({})) {
       console.info('Database already has demo data.');
       return;
     }
-    const passwordHash = await bcrypt.hash('DemoCricket24!', 10);
+    const generatedPassword = randomBytes(12).toString('base64url');
+    const passwordHash = await bcrypt.hash(generatedPassword, 10);
+    console.info('Seeded demo accounts generated password:', generatedPassword);
     const [aaron, rohan] = await Promise.all([
       User.findOneAndUpdate(
         { username: 'demo_arjun' },

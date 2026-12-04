@@ -16,6 +16,8 @@
     "build": "npm run build -w client",
     "start": "npm run start -w server",
     "seed": "npm run seed -w server",
+    "backfill": "npm run backfill -w server",
+    "makeAdmin": "npm run makeAdmin -w server",
     "test": "vitest run",
     "lint": "eslint .",
     "format": "prettier --write .",

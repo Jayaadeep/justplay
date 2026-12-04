@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "seed": "node src/seed.js"
+    "seed": "node src/seed.js",
+    "backfill": "node src/backfill.js",
+    "makeAdmin": "node src/makeAdmin.js"
   },
   "dependencies": {
     "@just-play/cricket": "*",

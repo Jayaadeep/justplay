@@ -1,11 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { config, isProduction } from './config.js';
-import { PasswordReset, RefreshSession, User } from './models.js';
+import { EmailVerification, PasswordReset, RefreshSession, User } from './models.js';
 import { email, HttpError, phone, success, text, transact } from './http.js';
 
 const accessLifetime = 15 * 60;
@@ -26,24 +25,41 @@ function verify(token, type) {
   return null;
 }
 
+export function verifyAccessToken(token) {
+  return verify(token, 'access');
+}
+
 export function sessionFromToken(token) {
   return verify(token, 'access')?.sub ?? null;
 }
 
 export function optionalAuth(req, _res, next) {
-  req.userId = sessionFromToken(req.cookies?.jp_access);
+  const payload = verify(req.cookies?.jp_access, 'access');
+  req.userId = payload?.sub ?? null;
+  req.tokenVersion = payload?.tv ?? 0;
   next();
 }
 
 export async function requireAuth(req, _res, next) {
   if (!req.userId) throw new HttpError(401, 'Sign in to keep going.', 'SIGN_IN');
-  req.user = await User.findOne({ _id: req.userId, deletedAt: null }).select('+isAdmin');
-  if (!req.user) throw new HttpError(401, 'Sign in to keep going.', 'SIGN_IN');
+  req.user = await User.findOne({ _id: req.userId, deletedAt: null }).select(
+    '+isAdmin tokenVersion',
+  );
+  if (!req.user || (req.user.tokenVersion ?? 0) !== (req.tokenVersion ?? 0)) {
+    throw new HttpError(401, 'Sign in to keep going.', 'SIGN_IN');
+  }
   next();
 }
 
-function mintRefresh(userId) {
-  return jwt.sign({ type: 'refresh' }, config.jwtSecret, {
+export function requireAdmin(req, _res, next) {
+  if (!req.user?.isAdmin) {
+    throw new HttpError(403, 'Administrator access required.', 'FORBIDDEN');
+  }
+  next();
+}
+
+function mintRefresh(userId, tv = 0) {
+  return jwt.sign({ type: 'refresh', tv }, config.jwtSecret, {
     ...jwtOptions,
     subject: String(userId),
     jwtid: randomBytes(32).toString('base64url'),
@@ -51,8 +67,8 @@ function mintRefresh(userId) {
   });
 }
 
-function setCookies(res, userId, refresh) {
-  const access = jwt.sign({ type: 'access' }, config.jwtSecret, {
+function setCookies(res, userId, refresh, tv = 0) {
+  const access = jwt.sign({ type: 'access', tv }, config.jwtSecret, {
     ...jwtOptions,
     subject: String(userId),
     expiresIn: accessLifetime,
@@ -70,14 +86,15 @@ export function clearSession(res) {
   res.clearCookie('jp_refresh', { ...config.cookies, path: '/api/v1/auth' });
 }
 
-async function createSession(res, user) {
-  const token = mintRefresh(user._id);
+export async function createSession(res, user) {
+  const tv = user.tokenVersion ?? 0;
+  const token = mintRefresh(user._id, tv);
   await RefreshSession.create({
     userId: user._id,
     digest: digest(token),
     expiresAt: new Date(Date.now() + refreshLifetime * 1000),
   });
-  setCookies(res, user._id, token);
+  setCookies(res, user._id, token, tv);
 }
 
 export function publicUser(user) {
@@ -120,11 +137,11 @@ const identity = z
     });
     return z.NEVER;
   });
-const password = z
+export const password = z
   .string()
   .min(8, 'Use at least 8 characters.')
   .refine((value) => Buffer.byteLength(value) <= 72, 'Use no more than 72 bytes.');
-const loginPassword = z
+export const loginPassword = z
   .string()
   .min(1)
   .refine((value) => Buffer.byteLength(value) <= 72, 'The password is too long.');
@@ -158,17 +175,11 @@ function identityFields(value) {
   return value.includes('@') ? { email: value } : { phone: value };
 }
 
-export function authRouter({ mailer, limits }) {
+export function authRouter({ mailer, limiters }) {
   const router = Router();
-  const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: limits ? 25 : 1000,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    handler: (_req, _res, next) =>
-      next(new HttpError(429, 'Too many attempts. Try again in a few minutes.', 'RATE_LIMIT')),
-  });
-  router.post('/register', limiter, async (req, res) => {
+  const noop = (_req, _res, next) => next();
+  const l = limiters || {};
+  router.post('/register', l.register || noop, async (req, res) => {
     const input = registerInput.parse(req.body);
     const ids = input.identity ? identityFields(input.identity) : {};
     if (input.email) ids.email = input.email;
@@ -186,7 +197,6 @@ export function authRouter({ mailer, limits }) {
         name: input.name,
         username: prefix + '_' + randomBytes(4).toString('hex'),
         passwordHash: await bcrypt.hash(input.password, 12),
-        isAdmin: config.adminEmails.includes(ids.email),
       });
     } catch (error) {
       if (error.code === 11000 && (error.keyPattern?.email || error.keyPattern?.phone)) {
@@ -202,11 +212,11 @@ export function authRouter({ mailer, limits }) {
     success(res, privateUser(user), 201);
   });
 
-  router.post('/login', limiter, async (req, res) => {
+  router.post('/login', l.login || noop, async (req, res) => {
     const input = loginInput.parse(req.body);
     const fields = identityFields(input.identity || input.email || input.phone);
     const user = await User.findOne({ ...fields, deletedAt: null }).select(
-      '+passwordHash +email +phone +isAdmin',
+      '+passwordHash +email +phone +isAdmin tokenVersion',
     );
     const invalid = '$2b$12$S7ZG.CGwwtY85XBFG4H9geExn2rfDKCkKvt7x0LuRsJouRqydWdX6';
     if (!(await bcrypt.compare(input.password, user?.passwordHash || invalid)) || !user)
@@ -215,31 +225,56 @@ export function authRouter({ mailer, limits }) {
     success(res, privateUser(user));
   });
 
-  router.post('/refresh', async (req, res) => {
+  router.post('/refresh', l.refresh || noop, async (req, res) => {
     const token = req.cookies.jp_refresh;
     const payload = verify(token, 'refresh');
     if (!payload) throw new HttpError(401, 'Your session expired. Sign in again.', 'SIGN_IN');
-    const nextToken = mintRefresh(payload.sub);
+    const user = await User.findOne({ _id: payload.sub, deletedAt: null }).select(
+      '+email +phone +isAdmin tokenVersion',
+    );
+    if (!user || (user.tokenVersion ?? 0) !== (payload.tv ?? 0)) {
+      clearSession(res);
+      throw new HttpError(401, 'Your session expired. Sign in again.', 'SIGN_IN');
+    }
+    const nextToken = mintRefresh(user._id, user.tokenVersion ?? 0);
     const rotated = await RefreshSession.findOneAndUpdate(
-      { userId: payload.sub, digest: digest(token), expiresAt: { $gt: new Date() } },
+      { userId: user._id, digest: digest(token), expiresAt: { $gt: new Date() } },
       { digest: digest(nextToken), expiresAt: new Date(Date.now() + refreshLifetime * 1000) },
     );
-    const user =
-      rotated &&
-      (await User.findOne({ _id: payload.sub, deletedAt: null }).select('+email +phone +isAdmin'));
-    if (!user) throw new HttpError(401, 'Your session expired. Sign in again.', 'SIGN_IN');
-    setCookies(res, user._id, nextToken);
+    if (!rotated) {
+      // Refresh-token reuse or revoked session: invalidate all sessions for this account.
+      await transact(async (session) => {
+        await RefreshSession.deleteMany({ userId: user._id }, { session });
+        await User.updateOne({ _id: user._id }, { $inc: { tokenVersion: 1 } }, { session });
+      });
+      req.app.locals.disconnectUser?.(user._id);
+      clearSession(res);
+      throw new HttpError(401, 'Your session expired. Sign in again.', 'SIGN_IN');
+    }
+    setCookies(res, user._id, nextToken, user.tokenVersion ?? 0);
     success(res, privateUser(user));
   });
 
-  router.post('/logout', async (req, res) => {
+  router.post('/logout', l.logout || noop, async (req, res) => {
+    const uid = req.userId;
     if (req.cookies.jp_refresh)
       await RefreshSession.deleteOne({ digest: digest(req.cookies.jp_refresh) });
+    if (uid) req.app.locals.disconnectUser?.(uid);
     clearSession(res);
     success(res);
   });
 
-  router.post('/forgot-password', limiter, async (req, res) => {
+  router.post('/logout-all', l.logout || noop, requireAuth, async (req, res) => {
+    await transact(async (session) => {
+      await RefreshSession.deleteMany({ userId: req.userId }, { session });
+      await User.updateOne({ _id: req.userId }, { $inc: { tokenVersion: 1 } }, { session });
+    });
+    req.app.locals.disconnectUser?.(req.userId);
+    clearSession(res);
+    success(res);
+  });
+
+  router.post('/forgot-password', l.forgotPassword || noop, async (req, res) => {
     const input = z.object({ email }).parse(req.body);
     const user = await User.findOne({ email: input.email, deletedAt: null });
     if (user) {
@@ -258,9 +293,10 @@ export function authRouter({ mailer, limits }) {
     success(res, { message: 'If that email has an account, a reset link is on its way.' });
   });
 
-  router.post('/reset-password', limiter, async (req, res) => {
+  router.post('/reset-password', l.resetPassword || noop, async (req, res) => {
     const input = z.object({ token: z.string().length(43), password }).parse(req.body);
     const passwordHash = await bcrypt.hash(input.password, 12);
+    let resetUserId = null;
     await transact(async (session) => {
       const reset = await PasswordReset.findOneAndDelete(
         {
@@ -271,11 +307,37 @@ export function authRouter({ mailer, limits }) {
       );
       if (!reset)
         throw new HttpError(410, 'That link has expired or already been used.', 'RESET_EXPIRED');
-      await User.updateOne({ _id: reset.userId, deletedAt: null }, { passwordHash }, { session });
+      resetUserId = reset.userId;
+      await User.updateOne(
+        { _id: reset.userId, deletedAt: null },
+        { $set: { passwordHash }, $inc: { tokenVersion: 1 } },
+        { session },
+      );
       await RefreshSession.deleteMany({ userId: reset.userId }, { session });
     });
+    if (resetUserId) req.app.locals.disconnectUser?.(resetUserId);
     clearSession(res);
     success(res);
+  });
+
+  router.post('/verify-email', l.resetPassword || noop, async (req, res) => {
+    const { token } = z.object({ token: z.string().length(43) }).parse(req.body);
+    const updatedUser = await transact(async (session) => {
+      const record = await EmailVerification.findOneAndDelete(
+        { digest: digest(token), expiresAt: { $gt: new Date() } },
+        { session },
+      );
+      if (!record)
+        throw new HttpError(410, 'That link has expired or already been used.', 'RESET_EXPIRED');
+      const user = await User.findOneAndUpdate(
+        { _id: record.userId, deletedAt: null },
+        { $set: { email: record.email } },
+        { new: true, session },
+      ).select('+email +phone +isAdmin');
+      if (!user) throw new HttpError(404, 'Account not found.', 'NOT_FOUND');
+      return user;
+    });
+    success(res, privateUser(updatedUser));
   });
   return router;
 }

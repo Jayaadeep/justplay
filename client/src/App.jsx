@@ -6,7 +6,7 @@ import { api } from './api';
 import { BottomTabBar, TopNav } from './components/home/Nav';
 import { Brand, ErrorState, PageSkeleton, ToastRegion } from './components/ui';
 import { useOnline } from './hooks';
-import { liveSocket } from './realtime';
+import { liveSocket, refreshSocketAuth } from './realtime';
 import { useAuth, usePrefs, useUI } from './store';
 
 const Auth = lazy(() => import('./pages/Auth'));
@@ -141,9 +141,20 @@ export default function App() {
     api('/notifications?limit=1')
       .then((data) => setUnread(data.unreadCount || 0))
       .catch(() => {});
+    let active = true;
     const socket = liveSocket();
     socket.on('notification:new', () => setUnread(useUI.getState().unread + 1));
+    const reconnectWithRefresh = () => {
+      refreshSocketAuth().then((ok) => {
+        if (ok && active && !socket.connected) socket.connect();
+      });
+    };
+    socket.on('auth:expired', reconnectWithRefresh);
+    socket.on('disconnect', (reason) => {
+      if (reason === 'io server disconnect' && useAuth.getState().user) reconnectWithRefresh();
+    });
     return () => {
+      active = false;
       socket.removeAllListeners();
       socket.disconnect();
     };
@@ -160,6 +171,7 @@ export default function App() {
           <Route path="/register" element={<Auth mode="register" />} />
           <Route path="/forgot-password" element={<Auth mode="forgot" />} />
           <Route path="/reset-password" element={<Auth mode="reset" />} />
+          <Route path="/verify-email" element={<Auth mode="verify" />} />
           <Route
             path="/profile/setup"
             element={

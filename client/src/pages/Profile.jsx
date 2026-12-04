@@ -688,6 +688,13 @@ function Preferences({ user }) {
   const logout = useAuth((state) => state.logout);
   const clear = useAuth((state) => state.clear);
   const [confirm, setConfirm] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [pwdSheet, setPwdSheet] = useState(false);
+  const [curPassword, setCurPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [emailSheet, setEmailSheet] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [emailPassword, setEmailPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   async function preference(key, value) {
@@ -697,11 +704,47 @@ function Preferences({ user }) {
       notifyError(error);
     }
   }
+  async function changePassword(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api('/users/me/password', {
+        method: 'POST',
+        body: { currentPassword: curPassword, newPassword },
+      });
+      setPwdSheet(false);
+      setCurPassword('');
+      setNewPassword('');
+      notify('Password updated');
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function sendEmailVerification(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const res = await api('/users/me/email', {
+        method: 'POST',
+        body: { email: recoveryEmail.trim(), password: emailPassword },
+      });
+      setEmailSheet(false);
+      setRecoveryEmail('');
+      setEmailPassword('');
+      notify(res.message || 'Check your inbox to verify your email');
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function leave(remove) {
     setBusy(true);
     try {
       if (remove) {
-        await api('/users/me', { method: 'DELETE' });
+        await api('/users/me', { method: 'DELETE', body: { password: deletePassword } });
         clear();
       } else await logout();
       notify(remove ? 'Account deleted' : 'Signed out');
@@ -742,10 +785,24 @@ function Preferences({ user }) {
               checked={user.preferences?.publicMatches ?? true}
               onChange={(value) => preference('publicMatches', value)}
             />
+            {!user.email && (
+              <Button variant="secondary" onClick={() => setEmailSheet(true)}>
+                Add recovery email
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setPwdSheet(true)}>
+              Change password
+            </Button>
             <Button variant="secondary" busy={busy} onClick={() => leave(false)}>
               <LogOut size={18} /> Log out
             </Button>
-            <Button variant="danger" onClick={() => setConfirm(true)}>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDeletePassword('');
+                setConfirm(true);
+              }}
+            >
               Delete account
             </Button>
           </>
@@ -754,6 +811,53 @@ function Preferences({ user }) {
       <Button variant="ghost" to="/welcome">
         Replay onboarding
       </Button>
+      {pwdSheet && (
+        <Sheet title="Change password" onClose={() => setPwdSheet(false)}>
+          <form className="stack" onSubmit={changePassword}>
+            <Field
+              label="Current password"
+              type="password"
+              required
+              value={curPassword}
+              onChange={(e) => setCurPassword(e.target.value)}
+            />
+            <Field
+              label="New password"
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <Button type="submit" busy={busy} className="button-block">
+              Update password
+            </Button>
+          </form>
+        </Sheet>
+      )}
+      {emailSheet && (
+        <Sheet title="Add recovery email" onClose={() => setEmailSheet(false)}>
+          <form className="stack" onSubmit={sendEmailVerification}>
+            <Field
+              label="Email address"
+              type="email"
+              required
+              value={recoveryEmail}
+              onChange={(e) => setRecoveryEmail(e.target.value)}
+            />
+            <Field
+              label="Current password"
+              type="password"
+              required
+              value={emailPassword}
+              onChange={(e) => setEmailPassword(e.target.value)}
+            />
+            <Button type="submit" busy={busy} className="button-block">
+              Send verification link
+            </Button>
+          </form>
+        </Sheet>
+      )}
       {confirm && (
         <Sheet
           title="Delete your account?"
@@ -763,13 +867,23 @@ function Preferences({ user }) {
               variant="danger"
               className="button-block"
               busy={busy}
+              disabled={!deletePassword}
               onClick={() => leave(true)}
             >
               Delete account
             </Button>
           }
         >
-          <p>This ends access to your account and removes your public profile.</p>
+          <div className="stack">
+            <p>This anonymizes your account and permanently removes your personal details.</p>
+            <Field
+              label="Current password"
+              type="password"
+              required
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+            />
+          </div>
         </Sheet>
       )}
     </div>

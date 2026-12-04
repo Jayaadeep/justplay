@@ -1,5 +1,22 @@
 import { io } from 'socket.io-client';
 import { useEffect, useRef, useState } from 'react';
+import { api } from './api';
+import { useAuth } from './store';
+
+let refreshInFlight = null;
+
+export function refreshSocketAuth() {
+  if (!useAuth.getState().user) return Promise.resolve(false);
+  if (!refreshInFlight) {
+    refreshInFlight = api('/auth/refresh', { method: 'POST' })
+      .then(() => true)
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
 
 export function liveSocket() {
   return io(import.meta.env.VITE_SOCKET_ORIGIN || undefined, {
@@ -16,10 +33,17 @@ export function useMatchStream(matchId, token, onUpdate, onFallback) {
   latest.current = { onUpdate, onFallback };
   useEffect(() => {
     if (!matchId) return;
+    let active = true;
     const socket = liveSocket();
     const fail = () => {
       setConnected(false);
       setDisconnected(true);
+    };
+    const handleAuthDrop = () => {
+      fail();
+      refreshSocketAuth().then((ok) => {
+        if (ok && active && !socket.connected) socket.connect();
+      });
     };
     socket.on('connect', () => {
       socket.timeout(5000).emit('match:join', { matchId, token }, (error, response) => {
@@ -32,9 +56,14 @@ export function useMatchStream(matchId, token, onUpdate, onFallback) {
     socket.on('match:update', (patch) => {
       if (patch.matchId === matchId) latest.current.onUpdate(patch);
     });
-    socket.on('disconnect', fail);
+    socket.on('auth:expired', handleAuthDrop);
+    socket.on('disconnect', (reason) => {
+      fail();
+      if (reason === 'io server disconnect' && useAuth.getState().user) handleAuthDrop();
+    });
     socket.on('connect_error', fail);
     return () => {
+      active = false;
       socket.removeAllListeners();
       socket.disconnect();
     };

@@ -1,5 +1,7 @@
+import { timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
 import { ZodError, z } from 'zod';
+import { config, isProduction } from './config.js';
 
 export class HttpError extends Error {
   constructor(status, message, code = 'REQUEST_FAILED') {
@@ -34,18 +36,38 @@ export const text = (max, min = 0, minMessage) =>
     .max(max)
     .min(min, minMessage)
     // eslint-disable-next-line no-control-regex -- Strip transport control characters from user-facing text.
-    .transform((value) => value.replace(/[\u0000-\u0008\u000B-\u001F\u007F<>]/g, '').trim())
+    .transform((value) => value.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim())
     .pipe(z.string().min(min, minMessage));
-export const webUrl = z.url({ protocol: /^https?$/ }).max(2048);
+
+function isAllowedCloudinaryUrl(value) {
+  const cloudName = config.cloudinary.cloudName;
+  if (!cloudName) return false;
+  try {
+    const parsed = new URL(value);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'res.cloudinary.com' &&
+      parsed.pathname.startsWith('/' + cloudName + '/')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const cloudinaryUrl = z
+  .string()
+  .max(2048)
+  .refine(isAllowedCloudinaryUrl, 'Media URL must belong to configured Cloudinary storage.');
+
 export const imageUrl = z.union([
-  webUrl,
+  cloudinaryUrl,
   z.literal(''),
-  z.string().regex(/^\/uploads\/[a-f0-9-]{36}\.(jpg|png|webp)$/),
+  ...(isProduction ? [] : [z.string().regex(/^\/uploads\/[a-f0-9-]{36}\.(jpg|png|webp)$/)]),
   z.string().regex(/^\/demo\/[a-z0-9-]+\.(jpg|png|webp)$/),
 ]);
 export const videoUrl = z.union([
-  webUrl,
-  z.string().regex(/^\/uploads\/[a-f0-9-]{36}\.(mp4|webm|mov)$/),
+  cloudinaryUrl,
+  ...(isProduction ? [] : [z.string().regex(/^\/uploads\/[a-f0-9-]{36}\.(mp4|webm)$/)]),
   z.string().regex(/^\/demo\/[a-z0-9-]+\.(mp4|webm)$/),
 ]);
 export const paging = {
@@ -101,6 +123,13 @@ export function errorHandler(error, _req, res, next) {
 }
 
 export const owned = (left, right) => String(left) === String(right);
+
+export function safeTokenEqual(left, right) {
+  if (typeof left !== 'string' || typeof right !== 'string' || !left || !right) return false;
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 export function regexLiteral(input) {
   return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

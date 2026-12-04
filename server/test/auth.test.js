@@ -3,11 +3,13 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { localReplicaSet } from '../src/db.js';
-import { Follow, PasswordReset, RefreshSession, User } from '../src/models.js';
+import { makeAdmin } from '../src/makeAdmin.js';
+import { EmailVerification, Follow, PasswordReset, RefreshSession, User } from '../src/models.js';
 
 let mongo;
 let app;
 let resetLink;
+let verifyLink;
 let user;
 let browser;
 const password = 'TakeTheSingle24';
@@ -15,10 +17,13 @@ const password = 'TakeTheSingle24';
 beforeAll(async () => {
   mongo = await localReplicaSet();
   await mongoose.connect(mongo.getUri('auth_test'));
-  await Promise.all([Follow, PasswordReset, RefreshSession, User].map((model) => model.init()));
+  await Promise.all(
+    [EmailVerification, Follow, PasswordReset, RefreshSession, User].map((model) => model.init()),
+  );
   app = createApp({
-    mailer: ({ link }) => {
-      resetLink = link;
+    mailer: ({ link, kind }) => {
+      if (kind === 'verify-email') verifyLink = link;
+      else resetLink = link;
     },
   });
   browser = request.agent(app);
@@ -59,7 +64,7 @@ describe('account and profile API', () => {
     expect(result.body.data).toMatchObject({
       username: 'ravi',
       city: 'Bengaluru',
-      bio: 'Plays on Saturdays',
+      bio: '<>Plays on Saturdays',
     });
     expect(result.body.data.email).toBeUndefined();
     expect((await request(app).get('/api/v1/users/search?q=Bengaluru')).body.data).toHaveLength(1);
@@ -149,5 +154,86 @@ describe('account and profile API', () => {
       following: false,
       followersCount: 0,
     });
+  });
+
+  it('revokes stale tokens via tokenVersion, detects refresh reuse, verifies phone recovery email, supports password update and deletion, and blocks registration isAdmin', async () => {
+    const bob = request.agent(app);
+    const reg = await bob
+      .post('/api/v1/auth/register')
+      .send({ name: 'Bob Phone', identity: '+91 88888 22222', password })
+      .expect(201);
+    expect(reg.body.data.isAdmin).toBe(false);
+
+    // Promote via CLI helper only
+    await makeAdmin(reg.body.data.username);
+    const meAdmin = await bob.get('/api/v1/users/me').expect(200);
+    expect(meAdmin.body.data.isAdmin).toBe(true);
+
+    // Phone recovery email verification
+    await bob
+      .post('/api/v1/users/me/email')
+      .send({ email: 'bob.recovery@example.com', password })
+      .expect(200);
+    const verifyToken = new URL(verifyLink).searchParams.get('token');
+    const verified = await bob
+      .post('/api/v1/auth/verify-email')
+      .send({ token: verifyToken })
+      .expect(200);
+    expect(verified.body.data.email).toBe('bob.recovery@example.com');
+
+    // Capture an older agent session before changing password
+    const secondDevice = request.agent(app);
+    const secondLogin = await secondDevice
+      .post('/api/v1/auth/login')
+      .send({ identity: 'bob.recovery@example.com', password })
+      .expect(200);
+    const oldAccessHeader = secondLogin.headers['set-cookie'][0].split(';')[0];
+
+    // Password change revokes all other sessions + bumps tokenVersion
+    const newPassword = password + 'New1!';
+    await bob
+      .post('/api/v1/users/me/password')
+      .send({ currentPassword: password, newPassword })
+      .expect(200);
+    await request(app).get('/api/v1/users/me').set('Cookie', oldAccessHeader).expect(401);
+
+    // Refresh token reuse (replaying a rotated token) invalidates all sessions for user
+    await bob.post('/api/v1/auth/logout').expect(200);
+    const bob2 = request.agent(app);
+    const bob2Login = await bob2
+      .post('/api/v1/auth/login')
+      .send({ identity: 'bob.recovery@example.com', password: newPassword })
+      .expect(200);
+    const rotatedFromHeader = bob2Login.headers['set-cookie'][1].split(';')[0];
+    await bob2.post('/api/v1/auth/refresh').expect(200);
+    await bob2.get('/api/v1/users/me').expect(200);
+    await request(app).post('/api/v1/auth/refresh').set('Cookie', rotatedFromHeader).expect(401);
+    await bob2.get('/api/v1/users/me').expect(401);
+
+    // Delete account requires password and anonymizes user
+    await bob2
+      .post('/api/v1/auth/login')
+      .send({ identity: 'bob.recovery@example.com', password: newPassword })
+      .expect(200);
+    await bob2.delete('/api/v1/users/me').send({ password: 'wrong-password' }).expect(401);
+    await bob2.delete('/api/v1/users/me').send({ password: newPassword }).expect(200);
+    await bob2.get('/api/v1/users/me').expect(401);
+    const anonymized = await User.findById(reg.body.data._id).lean();
+    expect(anonymized.name).toBe('Deleted player');
+    expect(anonymized.username).toMatch(/^deleted_/);
+    expect(anonymized.deletedAt).toBeTruthy();
+
+    // Separate register rate limiter (5 per hour) when limits enabled
+    const limitedApp = createApp({ limits: true });
+    for (let i = 0; i < 5; i += 1) {
+      await request(limitedApp)
+        .post('/api/v1/auth/register')
+        .send({ name: `Rate ${i}`, identity: `rate${i}@example.com`, password })
+        .expect(201);
+    }
+    await request(limitedApp)
+      .post('/api/v1/auth/register')
+      .send({ name: 'Rate 5', identity: 'rate5@example.com', password })
+      .expect(429);
   });
 });
