@@ -1,0 +1,42 @@
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(10px, 3vw, 28px);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs button {
+  position: relative;
+  padding: 0 4px;
+  min-height: 48px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.tabs button[aria-selected='true'] {
+  color: var(--text);
+}
+
+.tab-underline {
+  position: absolute;
+  inset: auto 1px 0;
+  height: 3px;
+  background: var(--green);
+  border-radius: 4px 4px 0 0;
+  animation: jp-tab-in var(--micro) var(--out);
+}
+
+@keyframes jp-tab-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}

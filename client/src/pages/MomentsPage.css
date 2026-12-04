@@ -1,0 +1,100 @@
+.jp-moments-page {
+  min-height: calc(100dvh - 68px);
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+
+.jp-moments-bar {
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.jp-moments-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.jp-mobile-back {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+
+.jp-post-mobile {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--green);
+  color: var(--green-ink);
+  place-items: center;
+}
+
+.jp-moments-state {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.jp-moment-skeleton {
+  width: min(360px, 86vw);
+  aspect-ratio: 9 / 16;
+  max-height: calc(100dvh - 180px);
+  border-radius: 22px;
+}
+
+.jp-moments-empty {
+  max-width: 420px;
+  width: 100%;
+  padding: 28px 24px;
+  text-align: center;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.jp-moments-empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 959px) {
+  .jp-moments-page {
+    min-height: calc(100dvh - 82px);
+  }
+
+  .jp-moments-bar {
+    padding: 10px 16px;
+  }
+
+  .jp-mobile-back,
+  .jp-post-mobile {
+    display: grid;
+  }
+
+  .jp-post-desktop {
+    display: none;
+  }
+}

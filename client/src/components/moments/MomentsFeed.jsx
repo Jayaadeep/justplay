@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronUp, Clapperboard } from 'lucide-react';
-import { errorText } from '../../api';
-import { Skeleton } from '../ui';
-import MomentPlayer from './MomentPlayer';
+import { errorText } from '@/api/apiClient';
+import { Skeleton } from '@/components/ui';
+import MomentPlayer from '@/components/moments/MomentPlayer';
+import './MomentsFeed.css';
 
 export default function MomentsFeed({
   items,

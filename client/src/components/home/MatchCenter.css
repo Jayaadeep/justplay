@@ -108,11 +108,22 @@
   font-weight: 600;
 }
 
-.jp-text-link {
+.jp-remind-btn {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 600;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.jp-remind-btn.active {
+  background: var(--green-tint);
+  border-color: var(--green-line);
   color: var(--green);
 }

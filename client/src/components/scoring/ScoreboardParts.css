@@ -1,0 +1,231 @@
+.score-hero {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 5px;
+  padding: 14px 15px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.score-hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  bottom: -90px;
+  left: -28px;
+  width: 340px;
+  height: 200px;
+  background: radial-gradient(ellipse, var(--green-tint), transparent 70%);
+  pointer-events: none;
+}
+
+.score-team {
+  display: block;
+  color: var(--secondary);
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 690;
+  letter-spacing: 0.105em;
+}
+
+.score-number {
+  font: 830 clamp(51px, 9vw, 65px)/1.04 var(--font-display);
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+
+.score-rate {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  gap: 3px;
+  padding-bottom: 3px;
+}
+
+.score-rate strong {
+  font: 760 25px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.score-rate .chip {
+  min-height: 27px;
+  font-size: 11px;
+}
+
+.player-stat-card {
+  padding: 0 10px;
+}
+
+.batter-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 24px 24px 38px;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.batter-grid > :first-child {
+  text-align: start;
+}
+
+.batter-grid + .batter-grid {
+  border-top: 1px solid var(--line);
+}
+
+.player-stat-label {
+  color: var(--muted);
+  min-height: 28px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.batter-row {
+  min-height: 41px;
+}
+
+button.batter-row {
+  min-height: 48px;
+}
+
+button.batter-row:hover,
+button.bowler-row:hover {
+  background: var(--raised);
+}
+
+.batter-name {
+  min-width: 0;
+  gap: 5px;
+}
+
+.batter-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bowler-row {
+  width: 100%;
+  text-align: start;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  min-height: 54px;
+}
+
+.bowler-icon {
+  background: var(--green-tint);
+  color: var(--green-text);
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+}
+
+.bowler-figures {
+  display: grid;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bowler-figures small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.free-hit {
+  display: flex;
+  color: var(--green-text);
+  background: var(--green-tint);
+  border-radius: 8px;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 710;
+}
+
+.current-over {
+  padding: 8px 10px;
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.ball-chips {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ball-chip {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 27px;
+  height: 27px;
+  border-radius: 20px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 760;
+  background: var(--input);
+  color: var(--text);
+}
+
+.ball-dot {
+  color: var(--muted);
+}
+
+.ball-empty {
+  border: 1px dashed var(--strong-line);
+  background: none;
+}
+
+.ball-four {
+  background: var(--green-tint);
+  color: var(--green-text);
+}
+
+.ball-six {
+  color: var(--amber-text);
+  background: rgb(245 158 11 / 15%);
+}
+
+.ball-wicket {
+  color: var(--red-text);
+  background: rgb(239 68 68 / 17%);
+}
+
+.ball-extra {
+  background: var(--raised);
+  color: var(--secondary);
+  border: 1px solid var(--line);
+}
+
+.ball-chip-pop {
+  animation: jp-chip-pop 220ms var(--out);
+}
+
+@keyframes jp-chip-pop {
+  from {
+    opacity: 0.55;
+    transform: scale(0.73);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (min-width: 740px) {
+  .score-hero {
+    padding: 22px;
+  }
+}

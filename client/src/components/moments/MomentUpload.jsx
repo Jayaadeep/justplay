@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { momentCategories } from '@just-play/cricket';
-import { api, errorText } from '../../api';
-import { notify } from '../../store';
-import { Button, Sheet, Skeleton } from '../ui';
+import { api, errorText } from '@/api/apiClient';
+import { notify } from '@/stores/uiStore';
+import { Button, Sheet, Skeleton } from '@/components/ui';
+import './MomentUpload.css';
 
 function formatDuration(seconds = 0) {
   const s = Math.max(0, Math.round(seconds));

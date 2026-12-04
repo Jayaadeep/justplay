@@ -1,0 +1,39 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.brand-link {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+
+.brand-mark {
+  --brand-face: #5bd16b;
+  --brand-edge: #38a84a;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+
+.brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+:root[data-theme='light'] .brand-mark {
+  --brand-face: #168d45;
+  --brand-edge: #0d7139;
+}
+
+.brand-word {
+  font: 700 20px/1 var(--font-display);
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+}

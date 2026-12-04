@@ -1,0 +1,67 @@
+.jp-upload-drop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-sunken);
+  border: 1px dashed var(--border-strong);
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.jp-upload-drop:hover {
+  border-color: var(--green);
+}
+
+.jp-trim-box {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.jp-trim-preview {
+  width: 100%;
+  max-height: 220px;
+  border-radius: 10px;
+  background: #000000;
+}
+
+.jp-trim-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.jp-trim-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.jp-trim-sliders label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.jp-textarea {
+  padding: 10px 14px;
+  min-height: 70px;
+  resize: vertical;
+}
+
+.jp-upload-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.jp-upload-progress > div {
+  height: 100%;
+  background: var(--green);
+  transition: width 120ms linear;
+}

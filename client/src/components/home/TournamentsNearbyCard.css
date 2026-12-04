@@ -1,0 +1,86 @@
+.jp-tourn-row-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.jp-tourn-reg-btn {
+  justify-self: end;
+}
+
+.jp-tourn-status.done {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.jp-tourn-status.upcoming {
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-soft);
+}
+
+.jp-tourn-list {
+  display: grid;
+  gap: 10px;
+}
+
+.jp-tourn-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  transition: border-color 150ms var(--out);
+}
+
+.jp-tourn-row:hover {
+  border-color: var(--border-hover);
+}
+
+.jp-tourn-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.jp-tourn-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.jp-tourn-copy strong {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jp-tourn-copy small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.jp-tourn-status {
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  flex-shrink: 0;
+}
+
+.jp-tourn-status.live {
+  background: var(--green-tint);
+  border: 1px solid var(--green-line);
+  color: var(--green);
+}

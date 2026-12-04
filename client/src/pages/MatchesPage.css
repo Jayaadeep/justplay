@@ -1,0 +1,48 @@
+.match-filters {
+  display: grid;
+  gap: 10px;
+  position: sticky;
+  top: calc(67px + var(--safe-top));
+  z-index: 4;
+  background: var(--bg);
+  padding-block: 3px 8px;
+}
+
+.match-filters .tabs {
+  gap: 20px;
+}
+
+.match-filters .tabs button {
+  padding-inline: 7px;
+}
+
+.floating-new-match {
+  position: fixed;
+  bottom: calc(80px + var(--safe-bottom));
+  right: max(16px, calc((100vw - var(--content)) / 2 + var(--gutter)));
+  z-index: 6;
+}
+
+.small-screen-links {
+  display: flex;
+  gap: 7px;
+  padding-right: 125px;
+  flex-wrap: wrap;
+}
+
+.small-screen-links a {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--secondary);
+  border: 1px solid var(--line);
+}
+
+@media (max-width: 550px) {
+  .match-filters {
+    top: calc(58px + var(--safe-top));
+  }
+}

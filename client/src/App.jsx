@@ -1,29 +1,32 @@
 import { Component, lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { WifiOff } from 'lucide-react';
-import { api } from './api';
-import { BottomTabBar, TopNav } from './components/home/Nav';
-import { ErrorState, PageSkeleton, ToastRegion } from './components/ui';
-import { useOnline } from './hooks';
-import { liveSocket, refreshSocketAuth } from './realtime';
-import { useAuth, usePrefs, useUI } from './store';
+import { api } from '@/api/apiClient';
+import { BottomTabBar } from '@/components/layout/BottomTabBar';
+import { Navbar } from '@/components/layout/Navbar';
+import { ErrorState, PageSkeleton, ToastRegion } from '@/components/ui';
+import { useOnline } from '@/hooks/useOnline';
+import { liveSocket, refreshSocketAuth } from '@/api/realtimeClient';
+import { useAuth } from '@/stores/authStore';
+import { usePrefs } from '@/stores/preferencesStore';
+import { useUI } from '@/stores/uiStore';
 
-const Auth = lazy(() => import('./pages/Auth'));
-const Welcome = lazy(() => import('./pages/Welcome'));
-const Profile = lazy(() => import('./pages/Profile'));
-const MatchPage = lazy(() => import('./pages/MatchPage'));
-const Matches = lazy(() => import('./pages/Matches'));
-const Moments = lazy(() => import('./pages/Moments'));
-const Notifications = lazy(() => import('./pages/Notifications'));
-const SearchPage = lazy(() => import('./pages/Search'));
-const Teams = lazy(() => import('./pages/Teams'));
-const Tournaments = lazy(() => import('./pages/Tournaments'));
-const Leaderboards = lazy(() => import('./pages/Leaderboards'));
-const Score = lazy(() => import('./pages/Score'));
-const MatchWizard = lazy(() => import('./pages/MatchWizard'));
-const JoinPage = lazy(() => import('./pages/JoinPage'));
-const Admin = lazy(() => import('./pages/Admin'));
-const Home = lazy(() => import('./pages/Home'));
+const Auth = lazy(() => import('@/pages/AuthPage'));
+const Welcome = lazy(() => import('@/pages/WelcomePage'));
+const Profile = lazy(() => import('@/pages/ProfilePage'));
+const MatchDetailsPage = lazy(() => import('@/pages/MatchDetailsPage'));
+const Matches = lazy(() => import('@/pages/MatchesPage'));
+const Moments = lazy(() => import('@/pages/MomentsPage'));
+const Notifications = lazy(() => import('@/pages/NotificationsPage'));
+const SearchPage = lazy(() => import('@/pages/SearchPage'));
+const Teams = lazy(() => import('@/pages/TeamsPage'));
+const Tournaments = lazy(() => import('@/pages/TournamentsPage'));
+const Leaderboards = lazy(() => import('@/pages/LeaderboardsPage'));
+const Score = lazy(() => import('@/pages/ScoringPage'));
+const MatchWizard = lazy(() => import('@/pages/NewMatchPage'));
+const JoinMatchPage = lazy(() => import('@/pages/JoinMatchPage'));
+const Admin = lazy(() => import('@/pages/AdminPage'));
+const Home = lazy(() => import('@/pages/HomePage'));
 
 function Layout() {
   const location = useLocation();
@@ -34,7 +37,7 @@ function Layout() {
   const focused = /^\/score(\/|$)/.test(location.pathname);
   return (
     <div className={'app-shell ' + (reel ? 'app-reel ' : '') + (focused ? 'app-focused' : '')}>
-      {!focused && <TopNav />}
+      {!focused && <Navbar />}
       {!online && (
         <div className="offline-banner" role="status">
           <WifiOff size={15} /> You’re offline. Scoring is saved on your phone.
@@ -182,7 +185,7 @@ export default function App() {
               element={ready && !welcome && !user ? <Navigate to="/welcome" replace /> : <Home />}
             />
             <Route path="/matches" element={<Matches />} />
-            <Route path="/match/:id" element={<MatchPage />} />
+            <Route path="/match/:id" element={<MatchDetailsPage />} />
             <Route path="/moments" element={<Moments mode="feed" />} />
             <Route path="/moment/:id" element={<Moments mode="single" />} />
             <Route
@@ -205,7 +208,7 @@ export default function App() {
               }
             />
             <Route path="/team/:id" element={<Teams />} />
-            <Route path="/join/:code" element={<JoinPage />} />
+            <Route path="/join/:code" element={<JoinMatchPage />} />
             <Route path="/tournaments" element={<Tournaments />} />
             <Route path="/tournament/:id" element={<Tournaments />} />
             <Route path="/leaderboards" element={<Leaderboards />} />

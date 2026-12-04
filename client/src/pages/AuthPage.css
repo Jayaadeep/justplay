@@ -1,0 +1,153 @@
+.account-grid {
+  width: 100%;
+  max-width: 1090px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: clamp(24px, 6vw, 86px);
+  align-items: center;
+  padding: 18px var(--gutter) 46px;
+}
+
+.account-visual {
+  min-height: min(560px, 74vh);
+  background: #151a15;
+  border: 1px solid #293129;
+  border-radius: 24px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.account-visual-word {
+  font: 860 clamp(66px, 9.5vw, 152px)/0.78 var(--font-display);
+  letter-spacing: -0.1em;
+  z-index: 1;
+  transform: rotate(-8deg);
+}
+
+.account-visual-word span {
+  color: var(--green);
+}
+
+.account-field-mark {
+  position: absolute;
+  width: 74%;
+  height: 150%;
+  border: 1px solid #405845;
+  border-radius: 50%;
+  transform: rotate(30deg);
+}
+
+.account-field-mark::after,
+.account-field-mark::before {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  border: 1px solid #405845;
+  border-radius: 50%;
+}
+
+.account-field-mark::before {
+  inset: -8%;
+}
+
+.account-card {
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+  display: grid;
+  gap: 20px;
+}
+
+.account-card h1 {
+  font-size: clamp(33px, 5.8vw, 50px);
+  font-weight: 800;
+  line-height: 1.03;
+}
+
+.account-card header p {
+  color: var(--muted);
+}
+
+.account-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.account-divider::before,
+.account-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.account-switch {
+  text-align: center;
+  color: var(--secondary);
+  font-size: 13px;
+}
+
+.account-switch a,
+.account-secondary-link {
+  color: var(--green-text);
+  font-weight: 700;
+}
+
+.account-switch a {
+  padding: 12px 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+}
+
+.account-secondary-link {
+  min-height: 48px;
+  margin-block: -12px;
+  justify-self: end;
+  align-self: flex-end;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+
+.password-strength {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  margin-top: -8px;
+}
+
+.password-strength > div {
+  display: flex;
+  gap: 4px;
+}
+
+.password-strength i {
+  flex: 1;
+  height: 3px;
+  border-radius: 4px;
+  background: var(--line);
+  transition: background var(--standard);
+}
+
+.password-strength .filled {
+  background: var(--green);
+}
+
+@media (max-width: 720px) {
+  .account-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .account-visual {
+    display: none;
+  }
+}

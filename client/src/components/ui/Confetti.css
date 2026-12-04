@@ -1,0 +1,29 @@
+.confetti {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+}
+
+.confetti i {
+  position: absolute;
+  height: 8px;
+  width: 3px;
+  border-radius: 1px;
+  background: var(--green);
+  transform: rotate(var(--angle));
+  animation: confetti 640ms var(--out) var(--delay) both;
+}
+
+.confetti i:nth-child(3n) {
+  background: #fff;
+}
+
+@keyframes confetti {
+  to {
+    transform: rotate(var(--angle)) translateY(var(--distance)) rotate(85deg);
+    opacity: 0;
+  }
+}

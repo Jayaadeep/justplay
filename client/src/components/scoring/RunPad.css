@@ -1,0 +1,88 @@
+.score-actions {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  padding: 0;
+}
+
+.score-actions-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 1px;
+}
+
+.score-actions-head > strong {
+  font-size: 13px;
+}
+
+.score-actions-head .button {
+  height: 48px;
+  font-size: 12px;
+}
+
+.run-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.run-pad .button {
+  height: clamp(48px, 8.2dvh, 76px);
+  font-size: 21px;
+  font-weight: 790;
+  box-shadow: none;
+}
+
+.run-pad .run-label {
+  font-size: 13px;
+}
+
+.run-pad .run-four {
+  border-color: var(--green);
+  color: var(--green-text);
+}
+
+.run-secondary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.run-secondary .button {
+  height: 48px;
+  padding: 0 4px;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.score-action-foot {
+  display: flex;
+  justify-content: end;
+}
+
+.score-action-foot .button {
+  height: 48px;
+  font-size: 12px;
+}
+
+.run-chips .chip {
+  min-width: 48px;
+  justify-content: center;
+}
+
+@media (min-width: 740px) {
+  .score-actions {
+    border-radius: 16px;
+    padding: 11px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 379px) {
+  .run-pad {
+    gap: 5px;
+  }
+}

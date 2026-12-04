@@ -1,0 +1,44 @@
+.match-summary {
+  background: var(--raised);
+  display: grid;
+  gap: 14px;
+}
+
+.match-summary h2 {
+  font: 830 clamp(29px, 5.5vw, 48px)/1.03 var(--font-display);
+}
+
+.match-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.match-summary dl div {
+  flex: 1 1 135px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+
+.match-summary dt {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+
+.match-summary dd {
+  font-weight: 750;
+}
+
+.match-summary dd small {
+  display: block;
+  color: var(--green-text);
+  font-weight: 650;
+}
+
+.match-summary .button {
+  justify-self: start;
+}

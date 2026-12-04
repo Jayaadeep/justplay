@@ -1,0 +1,51 @@
+.jp-moments-viewport {
+  position: relative;
+  flex: 1;
+  height: calc(100dvh - 140px);
+  min-height: 520px;
+}
+
+.jp-reel-feed {
+  height: 100%;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+
+.jp-reel-feed::-webkit-scrollbar {
+  display: none;
+}
+
+.jp-reel-slide {
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: grid;
+  place-items: center;
+  padding: 18px 24px;
+}
+
+.jp-reel-nav-arrows {
+  position: absolute;
+  right: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  gap: 8px;
+  z-index: 6;
+}
+
+@media (max-width: 959px) {
+  .jp-reel-nav-arrows {
+    display: none;
+  }
+
+  .jp-moments-viewport {
+    height: calc(100dvh - 144px);
+    min-height: 440px;
+  }
+
+  .jp-reel-slide {
+    padding: 0;
+  }
+}

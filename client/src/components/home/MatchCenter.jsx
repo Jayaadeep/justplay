@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, CalendarDays, CheckCircle2, Radio } from 'lucide-react';
-import { api, idOf, matchPath } from '../../api';
-import { notify, notifyError, useAuth } from '../../store';
-import { formatDate, overs, resultText, TeamMark } from '../MatchCard';
-import { EmptyState, Skeleton } from '../ui';
+import { api, idOf, matchPath } from '@/api/apiClient';
+import { useAuth } from '@/stores/authStore';
+import { notify, notifyError } from '@/stores/uiStore';
+import { formatDate, overs, resultText, TeamMark } from '@/components/matches/MatchCard';
+import { EmptyState, Skeleton } from '@/components/ui';
 import './MatchCenter.css';
 
 const tabs = [

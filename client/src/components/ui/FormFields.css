@@ -1,0 +1,179 @@
+.field {
+  display: grid;
+  gap: 5px;
+}
+
+.field-box {
+  position: relative;
+}
+
+.field input,
+.field textarea {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 21px 14px 6px;
+  background: var(--input);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  outline: none;
+}
+
+.field textarea {
+  min-height: 105px;
+  resize: vertical;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+  color: transparent;
+}
+
+.field input:focus::placeholder,
+.field textarea:focus::placeholder {
+  color: var(--muted);
+}
+
+.field input:focus,
+.field textarea:focus,
+.select-field select:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--green-tint);
+}
+
+.field label {
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  color: var(--muted);
+  pointer-events: none;
+  font-size: 14px;
+  transition:
+    transform var(--micro),
+    color var(--micro);
+  transform-origin: left center;
+}
+
+.field :is(input, textarea):is(:focus, :not(:placeholder-shown)) + label {
+  transform: translateY(-10px) scale(0.79);
+  color: var(--secondary);
+}
+
+.field input[type='datetime-local'] + label,
+.field input[type='date'] + label {
+  transform: translateY(-10px) scale(0.79);
+}
+
+.field-with-end :is(input, textarea) {
+  padding-right: 58px;
+}
+
+.field-end {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding-inline: 2px;
+}
+
+.field-error :is(input, textarea) {
+  border-color: var(--red);
+  animation: shake 0.23s var(--out);
+}
+
+.field-message {
+  color: var(--red-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@keyframes shake {
+  30%,
+  70% {
+    transform: translateX(4px);
+  }
+  50% {
+    transform: translateX(-4px);
+  }
+}
+
+.select-field {
+  display: grid;
+  gap: 6px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.select-field select {
+  background: var(--input);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-height: 48px;
+  padding: 0 10px;
+  outline: none;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  cursor: pointer;
+}
+
+.toggle-row strong {
+  display: block;
+  font-size: 14px;
+}
+
+.toggle-row small {
+  color: var(--muted);
+  display: block;
+}
+
+.toggle-row input {
+  opacity: 0;
+  position: absolute;
+}
+
+.toggle-track {
+  margin-left: auto;
+  width: 44px;
+  height: 26px;
+  background: var(--input);
+  border: 1px solid var(--strong-line);
+  border-radius: 20px;
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+}
+
+.toggle-track::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  background: var(--muted);
+  border-radius: 50%;
+  transition: transform var(--standard) var(--out);
+}
+
+.toggle-row input:focus-visible + .toggle-track {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+}
+
+.toggle-row input:checked + .toggle-track {
+  background: var(--green-tint);
+  border-color: var(--green);
+}
+
+.toggle-row input:checked + .toggle-track::before {
+  background: var(--green);
+  transform: translateX(18px);
+}

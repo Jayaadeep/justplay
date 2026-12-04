@@ -1,0 +1,9 @@
+.choice-row {
+  justify-content: flex-start;
+  width: 100%;
+  padding-inline: 11px;
+}
+
+.choice-row svg:last-child {
+  margin-left: auto;
+}

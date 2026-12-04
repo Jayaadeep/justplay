@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { whatsappUrl } from '../../client/src/share.js';
+import { whatsappUrl } from '../../client/src/utils/share.js';
 import { createApp } from '../src/app.js';
 import { localReplicaSet } from '../src/config/database.js';
 import {

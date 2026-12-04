@@ -1,0 +1,212 @@
+.wizard-page {
+  padding-bottom: max(172px, calc(145px + var(--safe-bottom)));
+}
+
+.wizard-page .page-heading {
+  margin-bottom: 13px;
+}
+
+.step-track {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.step-track > span {
+  height: 4px;
+  border-radius: 10px;
+  background: var(--input);
+}
+
+.step-track > [data-done='true'] {
+  background: var(--green);
+}
+
+.wizard-body {
+  padding-top: 21px;
+}
+
+.wizard-body h2 {
+  font: 770 clamp(24px, 4.6vw, 31px)/1.12 var(--font-display);
+}
+
+.wizard-body h3 {
+  font-size: 16px;
+  font-weight: 690;
+}
+
+.team-slots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+}
+
+.team-slot-wrap {
+  min-width: 0;
+  position: relative;
+}
+
+.team-slot {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  min-height: 166px;
+  width: 100%;
+  padding: 12px;
+  text-align: center;
+}
+
+.team-slot > span:not(.team-mark):not(.team-slot-empty) {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.team-slot strong {
+  font-size: 15px;
+}
+
+.team-slot-empty {
+  width: 65px;
+  height: 65px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px dashed var(--green);
+  color: var(--green-text);
+  background: var(--green-tint);
+}
+
+.swap-teams {
+  position: absolute;
+  z-index: 1;
+  top: 58px;
+  left: -32px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 48px minmax(48px, 1fr) 48px;
+  width: 164px;
+  align-items: center;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.stepper output {
+  text-align: center;
+  font-weight: 750;
+  font-size: 21px;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.toss-display {
+  min-height: 195px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 13px;
+}
+
+.toss-coin {
+  display: grid;
+  place-items: center;
+  width: 83px;
+  height: 83px;
+  border-radius: 50%;
+  background: var(--green-tint);
+  border: 4px double var(--green);
+  color: var(--green-text);
+}
+
+.lineup-list > .spread {
+  padding-bottom: 10px;
+}
+
+.lineup-row {
+  position: relative;
+  cursor: pointer;
+}
+
+.lineup-row input {
+  position: absolute;
+  right: 4px;
+  opacity: 0;
+}
+
+.lineup-row > span:last-child {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--strong-line);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: transparent;
+}
+
+.lineup-row input:checked + span {
+  background: var(--green);
+  color: #07140b;
+  border-color: var(--green);
+}
+
+.lineup-row input:focus-visible + span {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+.wizard-footer {
+  position: fixed;
+  z-index: 5;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  padding: 9px var(--gutter) calc(8px + var(--safe-bottom));
+  background: var(--bar);
+  backdrop-filter: blur(16px);
+  border-top: 1px solid var(--line);
+}
+
+.wizard-footer > * {
+  width: min(100%, 630px);
+  text-align: center;
+}
+
+.jp-wizard-enter {
+  animation: jp-wizard-in var(--standard) var(--out);
+}
+
+@keyframes jp-wizard-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.toss-coin.is-spinning {
+  animation: jp-coin-flip 560ms var(--out);
+}
+
+@keyframes jp-coin-flip {
+  0% {
+    transform: translateY(0) rotateY(0deg);
+  }
+  50% {
+    transform: translateY(-30px) rotateY(540deg);
+  }
+  100% {
+    transform: translateY(0) rotateY(1080deg);
+  }
+}

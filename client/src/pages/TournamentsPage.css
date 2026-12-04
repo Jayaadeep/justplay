@@ -1,0 +1,62 @@
+.tournament-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--raised);
+  min-height: 134px;
+}
+
+.tournament-hero h1 {
+  font: 800 clamp(25px, 5vw, 43px)/1 var(--font-display);
+  margin-top: 6px;
+}
+
+.tournament-hero .icon-button {
+  margin-left: auto;
+}
+
+.tournament-team-options {
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.points-wrap {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.points-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.points-table th,
+.points-table td {
+  padding: 10px clamp(4px, 1.2vw, 15px);
+  border-bottom: 1px solid var(--line);
+}
+
+.points-table :is(th, td):first-child {
+  text-align: left;
+  padding-left: 11px;
+}
+
+.points-table thead {
+  background: var(--raised);
+  color: var(--muted);
+}
+
+.points-table .top-rank {
+  background: var(--green-tint);
+}
+
+.points-table td strong {
+  color: var(--green-text);
+}
+
+.points-table a {
+  min-height: 48px;
+}

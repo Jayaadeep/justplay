@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { io as connect } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mergeMatchPatch } from '../../client/src/realtime.js';
+import { mergeMatchPatch } from '../../client/src/api/realtimeClient.js';
 import { createApp } from '../src/app.js';
 import { localReplicaSet } from '../src/config/database.js';
 import {

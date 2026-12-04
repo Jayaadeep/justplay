@@ -1,0 +1,26 @@
+.animated-number {
+  position: relative;
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+  font-variant-numeric: tabular-nums;
+}
+
+.animated-number > span:not(.sr-only) {
+  grid-area: 1 / 1;
+}
+
+.jp-num-enter {
+  animation: jp-num-in 180ms var(--out);
+}
+
+@keyframes jp-num-in {
+  from {
+    opacity: 0;
+    transform: translateY(38%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

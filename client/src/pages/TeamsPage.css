@@ -1,0 +1,45 @@
+.team-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 15px;
+}
+
+.team-banner strong {
+  font: 770 26px/1.1 var(--font-display);
+}
+
+.team-record {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.team-record b {
+  color: var(--text);
+}
+
+.team-record > span {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: conic-gradient(var(--green) var(--ratio), var(--line) 0);
+  color: var(--green-text);
+}
+
+.team-record svg {
+  box-sizing: content-box;
+  background: var(--surface);
+  border-radius: 50%;
+  padding: 12px;
+}
+
+.roster-guest .field {
+  flex: 1 1 200px;
+}

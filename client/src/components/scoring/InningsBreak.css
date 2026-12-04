@@ -1,0 +1,31 @@
+.score-intermission {
+  min-height: min(54dvh, 470px);
+  padding: 24px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 13px;
+  text-align: center;
+}
+
+.score-intermission h1 {
+  font-size: clamp(26px, 7vw, 42px);
+  font-weight: 800;
+}
+
+.score-intermission p {
+  color: var(--muted);
+}
+
+.target-box {
+  background: var(--green-tint);
+  border-radius: 15px;
+  padding: 11px 22px;
+  display: grid;
+  color: var(--green-text);
+  font-size: 12px;
+}
+
+.target-box strong {
+  font: 750 34px/1 var(--font-display);
+}

@@ -1,0 +1,47 @@
+.page-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.page-heading h1 {
+  font-size: clamp(24px, 4vw, 32px);
+  line-height: 1.08;
+  font-weight: 760;
+}
+
+.page-heading p {
+  color: var(--muted);
+  margin-top: 5px;
+}
+
+.page-heading-aside {
+  margin-left: auto;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+}
+
+.section-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 710;
+  font-size: clamp(17px, 2.6vw, 21px);
+}
+
+.section-heading h2 svg {
+  color: var(--green-text);
+}
+
+@media (max-width: 550px) {
+  .page-heading h1 {
+    font-size: 25px;
+  }
+}

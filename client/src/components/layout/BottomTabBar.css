@@ -1,0 +1,114 @@
+.bottom-bar {
+  position: fixed;
+  bottom: calc(12px + var(--safe-bottom));
+  left: 12px;
+  right: 12px;
+  height: 64px;
+  z-index: 25;
+  border: 1px solid var(--border-strong);
+  border-radius: 24px;
+  background: rgba(18, 20, 18, 0.88);
+  backdrop-filter: blur(18px);
+}
+
+.bottom-bar-inner {
+  max-width: 570px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin: auto;
+  height: 100%;
+}
+
+.nav-item {
+  position: relative;
+  color: var(--muted);
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 4px;
+  padding: 9px 3px 0;
+  font-size: 10px;
+  font-weight: 650;
+  min-height: 48px;
+}
+
+.nav-item:active .nav-symbol {
+  transform: scale(0.91);
+}
+
+.nav-item:hover {
+  color: var(--text);
+}
+
+.nav-item.active {
+  color: var(--green-text);
+}
+
+.nav-item.active:not(.nav-score) svg {
+  fill: var(--green-tint);
+  stroke-width: 2px;
+}
+
+.nav-item.active i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.nav-symbol {
+  position: relative;
+  display: grid;
+  place-items: center;
+  transition: transform var(--micro);
+}
+
+.nav-score {
+  padding-top: 0;
+  gap: 2px;
+}
+
+.nav-score .nav-symbol {
+  margin-top: -13px;
+  width: 49px;
+  height: 49px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #07140b;
+  box-shadow: 0 3px 19px var(--glow);
+  border: 3px solid var(--bg);
+}
+
+.app-reel .bottom-bar {
+  background: rgb(0 0 0 / 88%);
+  border-color: rgb(255 255 255 / 12%);
+  backdrop-filter: blur(12px);
+}
+
+.app-reel .nav-item {
+  color: rgb(255 255 255 / 72%);
+  text-shadow: 0 1px 4px #000;
+}
+
+.app-reel .nav-item.active {
+  color: #fff;
+}
+
+.app-reel .nav-score .nav-symbol {
+  border-color: #000;
+}
+
+.upload-ring {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(var(--green) var(--progress), var(--line) 0);
+  mask: radial-gradient(transparent 62%, #000 63%);
+}
+
+@media (min-width: 768px) {
+  .bottom-bar {
+    display: none;
+  }
+}

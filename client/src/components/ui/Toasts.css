@@ -1,0 +1,53 @@
+.toast-region {
+  position: fixed;
+  z-index: 80;
+  top: calc(12px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(93vw, 460px);
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 52px;
+  border: 1px solid var(--strong-line);
+  border-radius: 14px;
+  padding-left: 13px;
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 6px 24px #0004;
+  font-size: 13px;
+  animation: jp-toast-in var(--standard) var(--out);
+}
+
+@keyframes jp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.toast > svg {
+  flex-shrink: 0;
+  color: var(--green-text);
+}
+
+.toast > span {
+  flex: 1;
+}
+
+.toast-error > svg {
+  color: var(--red-text);
+}
+
+.toast .button {
+  height: 44px;
+}

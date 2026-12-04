@@ -1,0 +1,86 @@
+.empty-state {
+  width: 100%;
+  min-height: 184px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 24px 16px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+}
+
+.empty-state h3 {
+  font-size: 18px;
+  font-weight: 720;
+}
+
+.empty-state p {
+  max-width: 43ch;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.empty-state .button {
+  margin-top: 4px;
+}
+
+.empty-art {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--green-tint);
+  color: var(--green-text);
+}
+
+.skeleton {
+  min-height: 80px;
+  border-radius: 18px;
+  background: var(--surface-2);
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--raised);
+  width: 28%;
+  opacity: 0.7;
+  filter: blur(14px);
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(460%);
+  }
+}
+
+.skeleton-line {
+  min-height: 40px;
+  width: min(55%, 320px);
+  border-radius: 10px;
+}
+
+.skeleton-hero {
+  min-height: 220px;
+}
+
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.skeleton-grid .skeleton {
+  min-height: 132px;
+}

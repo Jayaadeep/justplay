@@ -1,0 +1,151 @@
+.score-page {
+  max-width: 1040px;
+  padding-top: 0;
+  min-height: 100dvh;
+  padding-bottom: calc(15px + var(--safe-bottom));
+}
+
+.score-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 65px;
+  padding-top: var(--safe-top);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+
+.score-header-title {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.score-header-title strong,
+.score-header-title small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.score-header-title small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sync-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 99px;
+  color: var(--amber-text);
+  border: 1px solid var(--line);
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 660;
+  white-space: nowrap;
+}
+
+.sync-chip.synced {
+  color: var(--green-text);
+}
+
+.score-layout {
+  display: grid;
+  gap: 12px;
+}
+
+.event-banner {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  top: 22%;
+  padding: 7px;
+  backdrop-filter: blur(8px);
+  font: 850 30px/1 var(--font-display);
+  letter-spacing: 0.08em;
+}
+
+.event-four {
+  color: var(--green-text);
+  background: rgb(18 75 37 / 65%);
+}
+
+.event-six {
+  color: #ffbc55;
+  background: rgb(71 39 4 / 75%);
+}
+
+.event-wicket {
+  color: #ff9696;
+  background: rgb(93 13 13 / 75%);
+}
+
+.score-feedback-four {
+  box-shadow: inset 0 0 28px var(--glow);
+}
+
+.score-after {
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.score-back {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.milestone-card {
+  position: fixed;
+  bottom: calc(18px + var(--safe-bottom));
+  left: max(16px, calc(50% - 230px));
+  right: max(16px, calc(50% - 230px));
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 14px;
+  z-index: 20;
+  color: var(--green-text);
+  box-shadow: 0 8px 20px #0005;
+  font-weight: 680;
+}
+
+.score-conflict {
+  border-color: var(--amber);
+  margin-bottom: 12px;
+  color: var(--amber-text);
+}
+
+@media (min-width: 740px) {
+  .score-header {
+    margin-bottom: 19px;
+  }
+
+  .score-layout {
+    grid-template-columns: 1.13fr 1fr;
+    align-items: start;
+    gap: 15px;
+  }
+}
+
+@media (max-width: 379px) {
+  .score-header {
+    gap: 3px;
+  }
+
+  .score-header .icon-button {
+    min-width: 41px;
+    width: 41px;
+  }
+
+  .sync-chip {
+    padding: 3px 6px;
+  }
+}

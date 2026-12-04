@@ -1,0 +1,25 @@
+.avatar {
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  flex: 0 0 var(--avatar-size);
+  border-radius: 50%;
+  background: var(--input);
+  color: var(--secondary);
+  font-size: calc(var(--avatar-size) * 0.33);
+  font-weight: 750;
+  display: inline-grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-ring {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}

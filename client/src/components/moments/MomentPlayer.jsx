@@ -12,8 +12,9 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { matchPath } from '../../api';
-import { Avatar } from '../ui';
+import { matchPath } from '@/api/apiClient';
+import { Avatar } from '@/components/ui';
+import './MomentPlayer.css';
 
 export default function MomentPlayer({
   moment,
