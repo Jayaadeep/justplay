@@ -1,9 +1,9 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
-import { config, isProduction } from './config.js';
-import { attachRealtime } from './realtime.js';
-import { connectDatabase } from './db.js';
-import { startReminderJob } from './notifications.js';
+import { connectDatabase } from './config/database.js';
+import { config, isProduction } from './config/env.js';
+import { attachRealtime } from './realtime/socket.js';
+import { startReminderJob } from './services/notification.service.js';
 
 if (isProduction && !config.trustProxy) {
   console.warn(

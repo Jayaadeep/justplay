@@ -2,9 +2,15 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { localReplicaSet } from '../src/db.js';
-import { makeAdmin } from '../src/makeAdmin.js';
-import { EmailVerification, Follow, PasswordReset, RefreshSession, User } from '../src/models.js';
+import { localReplicaSet } from '../src/config/database.js';
+import {
+  EmailVerification,
+  Follow,
+  PasswordReset,
+  RefreshSession,
+  User,
+} from '../src/models/index.js';
+import { makeAdmin } from '../src/scripts/makeAdmin.js';
 
 let mongo;
 let app;

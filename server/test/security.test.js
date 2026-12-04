@@ -3,28 +3,30 @@ import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { localReplicaSet } from '../src/db.js';
-import { makeAdmin } from '../src/makeAdmin.js';
+import { localReplicaSet } from '../src/config/database.js';
 import {
   BallEvent,
+  Follow,
   GuestDismissal,
   Match,
+  MatchPlayerStats,
   MatchRequest,
   MatchWatch,
-  Team,
-} from '../src/matchModels.js';
-import { Follow, PasswordReset, RefreshSession, User } from '../src/models.js';
-import {
   Moment,
   MomentComment,
   MomentLike,
   MomentReport,
   MomentSave,
   MomentView,
-} from '../src/moments.js';
-import { Notification } from '../src/notifications.js';
-import { MatchPlayerStats, PlayerStats } from '../src/stats.js';
-import { Tournament } from '../src/tournaments.js';
+  Notification,
+  PasswordReset,
+  PlayerStats,
+  RefreshSession,
+  Team,
+  Tournament,
+  User,
+} from '../src/models/index.js';
+import { makeAdmin } from '../src/scripts/makeAdmin.js';
 
 let mongo;
 let app;

@@ -1,12 +1,12 @@
 import { createServer } from 'node:http';
 import { io as connect } from 'socket.io-client';
-import { attachRealtime } from '../src/realtime.js';
+import { attachRealtime } from '../src/realtime/socket.js';
 import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { localReplicaSet } from '../src/db.js';
+import { localReplicaSet } from '../src/config/database.js';
 
 const base = '/api/v1';
 let mongo, app, owner, visitor, ownerId, visitorId, teamA, teamB, match;
