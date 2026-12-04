@@ -5,9 +5,25 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { whatsappUrl } from '../../client/src/share.js';
 import { createApp } from '../src/app.js';
 import { fuzzyMatchName } from '../src/claimMatch.js';
+import { cleanupDemoData } from '../src/cleanupDemo.js';
 import { localReplicaSet } from '../src/db.js';
-import { Match, MatchRequest, MatchWatch, Team, BallEvent } from '../src/matchModels.js';
+import {
+  BallEvent,
+  GuestDismissal,
+  Match,
+  MatchRequest,
+  MatchWatch,
+  Team,
+} from '../src/matchModels.js';
 import { Follow, PasswordReset, RefreshSession, User } from '../src/models.js';
+import {
+  Moment,
+  MomentComment,
+  MomentLike,
+  MomentReport,
+  MomentSave,
+  MomentView,
+} from '../src/moments.js';
 import { dispatchUpcomingReminders, Notification } from '../src/notifications.js';
 import { MatchPlayerStats, periodStart, PlayerStats } from '../src/stats.js';
 import { pointsTable, Tournament } from '../src/tournaments.js';
@@ -39,8 +55,15 @@ beforeAll(async () => {
       MatchWatch,
       MatchRequest,
       BallEvent,
+      GuestDismissal,
       MatchPlayerStats,
       PlayerStats,
+      Moment,
+      MomentLike,
+      MomentSave,
+      MomentComment,
+      MomentReport,
+      MomentView,
       Notification,
     ].map((model) => model.init()),
   );
@@ -384,5 +407,145 @@ describe('Phase 2 bug fixes', () => {
     const noCityBoard = (await request(app).get(`${base}/leaderboard?scope=near`).expect(200)).body
       .data;
     expect(noCityBoard.items).toEqual([]);
+  });
+
+  it('supports team/tournament filters, rejects /demo/ URLs, cleans demo_* data, and exposes leaderboard eligibility', async () => {
+    // Rejects removed /demo/ URLs
+    await owner
+      .post(base + '/moments')
+      .send({ videoUrl: '/demo/moment-01.mp4', category: 'six' })
+      .expect(422);
+
+    // Matches filters with mine=teams & tournament=true
+    const teamsRes = await owner.get(`${base}/matches?status=upcoming&mine=teams`).expect(200);
+    expect(Array.isArray(teamsRes.body.data)).toBe(true);
+    const tournRes = await request(app)
+      .get(`${base}/matches?status=upcoming&tournament=true`)
+      .expect(200);
+    expect(Array.isArray(tournRes.body.data)).toBe(true);
+
+    // Match detail includes leaderboardEligibility & guest-heavy 5-over match qualifies globally
+    const fullA = (await owner.get(`${base}/teams/${teamA._id}`).expect(200)).body.data.players;
+    const fullB = (await p2.get(`${base}/teams/${teamB._id}`).expect(200)).body.data.players;
+    const guestA = fullA.find((p) => !p.userId);
+    const regA = fullA.find((p) => p.userId);
+    const regB = fullB.find((p) => p.userId);
+    const guestB = fullB.find((p) => !p.userId);
+
+    const m5 = (
+      await owner
+        .post(base + '/matches')
+        .send({
+          teamA: teamA._id,
+          teamB: teamB._id,
+          visibility: 'public',
+          scheduledAt: new Date().toISOString(),
+          oversPerInnings: 5,
+          playersPerSide: 2,
+          venue: 'Local Oval',
+          ballType: 'tennis',
+          toss: { wonBy: teamA._id, decision: 'bat' },
+          lineup: {
+            teamA: [guestA._id, regA._id],
+            teamB: [regB._id, guestB._id],
+            opener: guestA._id,
+            nonStriker: regA._id,
+            bowler: regB._id,
+            keeper: guestB._id,
+          },
+        })
+        .expect(201)
+    ).body.data;
+
+    const detail = (await request(app).get(`${base}/matches/${m5._id}`).expect(200)).body.data;
+    expect(detail.leaderboardEligibility).toMatchObject({
+      counts: true,
+      minOvers: 5,
+      minRegisteredPerSide: 0,
+      hasGuests: true,
+      reasons: [],
+    });
+
+    const pPath = `${base}/matches/${m5._id}`;
+    await owner
+      .post(pPath + '/actions')
+      .send({ clientEventId: randomUUID(), action: { type: 'start' } })
+      .expect(200);
+    await owner
+      .post(pPath + '/balls')
+      .send({ clientEventId: randomUUID(), runsOffBat: 6 })
+      .expect(201);
+    await owner
+      .post(pPath + '/end-innings')
+      .send({ clientEventId: randomUUID() })
+      .expect(200);
+    await owner
+      .post(pPath + '/actions')
+      .send({
+        clientEventId: randomUUID(),
+        action: {
+          type: 'open-innings',
+          striker: regB._id,
+          nonStriker: guestB._id,
+          bowler: regA._id,
+          keeper: guestA._id,
+        },
+      })
+      .expect(200);
+    await owner
+      .post(pPath + '/balls')
+      .send({ clientEventId: randomUUID(), runsOffBat: 1 })
+      .expect(201);
+    await owner
+      .post(pPath + '/end-innings')
+      .send({ clientEventId: randomUUID() })
+      .expect(200);
+
+    const board = (await request(app).get(`${base}/leaderboard?stat=runs&period=all`).expect(200))
+      .body.data;
+    expect(board.items.some((row) => row.isGuest && row.value >= 6)).toBe(true);
+
+    // cleanupDemoData removes demo_* user and cascading records while keeping real users/matches
+    const demoUser = await User.create({
+      name: 'Demo User',
+      username: 'demo_cleanup_test',
+      passwordHash: 'hash',
+      city: 'Delhi',
+    });
+    const demoTeam = await Team.create({
+      name: 'Demo Team',
+      shortName: 'DMO',
+      city: 'Delhi',
+      createdBy: demoUser._id,
+    });
+    const demoMatch = await Match.create({
+      teamA: demoTeam._id,
+      teamB: teamB._id,
+      scheduledAt: new Date(),
+      venue: 'Demo Turf',
+      city: 'Delhi',
+      oversPerInnings: 5,
+      playersPerSide: 2,
+      maxOversPerBowler: 1,
+      ballType: 'tennis',
+      visibility: 'public',
+      createdBy: demoUser._id,
+      scorers: [demoUser._id],
+    });
+    await Moment.create({
+      userId: demoUser._id,
+      matchId: demoMatch._id,
+      matchVisibility: 'public',
+      caption: 'Demo moment',
+      category: 'six',
+      videoUrl: '/uploads/' + randomUUID() + '.mp4',
+    });
+
+    const summary = await cleanupDemoData();
+    expect(summary).toMatchObject({ users: 1, teams: 1, matches: 1, moments: 1 });
+    expect(await User.exists({ _id: demoUser._id })).toBeNull();
+    expect(await Match.exists({ _id: demoMatch._id })).toBeNull();
+    expect(await User.exists({ _id: ownerUser._id })).not.toBeNull();
+    expect(await Match.exists({ _id: m5._id })).not.toBeNull();
   });
 });

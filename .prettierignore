@@ -3,4 +3,3 @@ dist/
 node_modules/
 .local/
 coverage/
-client/public/demo/

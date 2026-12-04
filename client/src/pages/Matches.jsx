@@ -43,11 +43,11 @@ export default function Matches() {
   const limit = Number(params.get('limit')) || 12;
   const query = new URLSearchParams({
     status: segment,
-    filter,
     limit: Math.min(limit, 50),
   });
   if (filter === 'teams') query.set('mine', 'teams');
-  if (filter === 'tournament') query.set('tournament', 'true');
+  else if (filter === 'tournament') query.set('tournament', 'true');
+  else query.set('filter', filter);
   if (filter === 'near' && city.trim()) query.set('city', city.trim());
   const matches = useResource('/matches?' + query, []);
   function set(key, value) {

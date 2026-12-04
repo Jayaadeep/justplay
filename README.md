@@ -47,7 +47,7 @@ This repository is an npm workspace monorepo:
 | `npm run lint`                           | Run ESLint across all workspaces                                                      |
 | `npm run format`                         | Format codebase with Prettier                                                         |
 | `npm run format:check`                   | Verify formatting with Prettier                                                       |
-| `npm run seed`                           | Seed sample local dev data (refuses production unless `ALLOW_SEED=true`)              |
+| `npm run cleanup:demo`                   | Remove legacy `demo_*` users and all demo data they created                           |
 | `npm run backfill`                       | Backfill `MatchPlayerStats` metadata and `PlayerStats` career totals from ball events |
 | `npm run makeAdmin -- <email-or-userId>` | Grant admin privileges to an existing user                                            |
 
@@ -61,7 +61,7 @@ This repository is an npm workspace monorepo:
 - `COOKIE_CROSS_SITE`: Set `true` only when frontend and API run across different sites over HTTPS
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_UPLOAD_PRESET`: Optional Cloudinary video/image storage in production
 - `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_WEBHOOK_URL`: Optional password reset & email verification delivery
-- `LEADERBOARD_MIN_OVERS`, `LEADERBOARD_MIN_REGISTERED_PER_SIDE`: Minimum qualification thresholds for global leaderboards (defaults `5` overs, `2` registered players per side)
+- `LEADERBOARD_MIN_OVERS`, `LEADERBOARD_MIN_REGISTERED_PER_SIDE`: Minimum qualification thresholds for global leaderboards (defaults `5` overs, `0` registered players per side)
 
 ## Architecture Notes
 

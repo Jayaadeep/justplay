@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from './auth.js';
 import { uniqueCode } from './codes.js';
+import { config } from './config.js';
 import {
   forbidden,
   HttpError,
@@ -529,6 +530,26 @@ export function matchesRouter({ limiters } = {}) {
       ? (await Match.model('Tournament').findById(match.tournamentId).select('name').lean())
           ?.name || ''
       : '';
+    const regA = (match.lineup?.teamA || []).filter((p) => Boolean(p.userId)).length;
+    const regB = (match.lineup?.teamB || []).filter((p) => Boolean(p.userId)).length;
+    const minRegistered = Math.min(regA, regB);
+    const eligibilityReasons = [];
+    if (match.visibility !== 'public') eligibilityReasons.push('it is a private match');
+    if (match.countsForStats === false) eligibilityReasons.push('it is marked as friendly only');
+    if (Number(match.oversPerInnings || 0) < config.leaderboardMinOvers) {
+      eligibilityReasons.push(`it has fewer than ${config.leaderboardMinOvers} overs per innings`);
+    }
+    if (
+      config.leaderboardMinRegisteredPerSide > 0 &&
+      minRegistered < config.leaderboardMinRegisteredPerSide
+    ) {
+      eligibilityReasons.push(
+        `each side needs at least ${config.leaderboardMinRegisteredPerSide} registered players`,
+      );
+    }
+    const hasGuests = [...(match.lineup?.teamA || []), ...(match.lineup?.teamB || [])].some(
+      (p) => !p.userId,
+    );
     const { shareToken, scorerCode, ...visible } = populated;
     success(res, {
       ...visible,
@@ -538,6 +559,13 @@ export function matchesRouter({ limiters } = {}) {
       watching: Boolean(watch),
       momentsCount: momentsCount || 0,
       competitionName,
+      leaderboardEligibility: {
+        counts: eligibilityReasons.length === 0,
+        minOvers: config.leaderboardMinOvers,
+        minRegisteredPerSide: config.leaderboardMinRegisteredPerSide,
+        hasGuests,
+        reasons: eligibilityReasons,
+      },
       ...(state ? { state } : {}),
     });
   });

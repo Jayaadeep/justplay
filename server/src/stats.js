@@ -336,7 +336,9 @@ async function runLeaderboardQuery({
   } else {
     filter.isPublic = true;
     filter.oversPerInnings = { $gte: config.leaderboardMinOvers };
-    filter.minRegisteredPerSide = { $gte: config.leaderboardMinRegisteredPerSide };
+    if (config.leaderboardMinRegisteredPerSide > 0) {
+      filter.minRegisteredPerSide = { $gte: config.leaderboardMinRegisteredPerSide };
+    }
   }
   const start = periodStart(period, timeZone);
   if (start) filter.date = { $gte: start };

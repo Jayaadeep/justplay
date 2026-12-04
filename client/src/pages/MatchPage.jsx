@@ -7,6 +7,7 @@ import {
   Calendar,
   Check,
   ChevronLeft,
+  Info,
   Link2,
   MapPin,
   Play,
@@ -19,7 +20,7 @@ import {
 } from 'lucide-react';
 import { activeInnings, displayName, overText, runRates } from '@just-play/cricket';
 import { api, idOf, matchPath } from '../api';
-import { ShareSheet } from '../components/home/MatchModals';
+import { JoinPreviewSheet, ShareSheet } from '../components/home/MatchModals';
 import { formatDate, matchTitle, resultText, TeamMark } from '../components/MatchCard';
 import MatchSummary from '../components/MatchSummary';
 import { MomentGrid } from '../components/MomentGrid';
@@ -216,7 +217,10 @@ function Viewer({ id }) {
       <div className="viewer-tab-panel" role="tabpanel" aria-label={tab}>
         {tab === 'Live' &&
           (completed ? (
-            <MatchSummary match={match} game={game} url={url} />
+            <div className="stack">
+              <MatchSummary match={match} game={game} url={url} />
+              <LeaderboardRuleNote match={match} onClaim={() => setSheet('claim')} />
+            </div>
           ) : innings ? (
             <div className="live-panel">
               <div className="stack-sm">
@@ -251,6 +255,7 @@ function Viewer({ id }) {
                   </p>
                 )}
               </div>
+              <LeaderboardRuleNote match={match} onClaim={() => setSheet('claim')} />
             </div>
           ) : (
             <Empty
@@ -294,7 +299,12 @@ function Viewer({ id }) {
           </div>
         )}
         {tab === 'Info' && (
-          <MatchInfo match={match} owner={owner} assign={() => setSheet('scorer')} />
+          <MatchInfo
+            match={match}
+            owner={owner}
+            assign={() => setSheet('scorer')}
+            onClaim={() => setSheet('claim')}
+          />
         )}
       </div>
       <div className="viewer-floating">
@@ -324,7 +334,16 @@ function Viewer({ id }) {
           onClose={() => setSheet('')}
         />
       )}
-      {sheet && sheet !== 'share' && (
+      {sheet === 'claim' && match.code && (
+        <JoinPreviewSheet
+          code={match.code}
+          onClose={() => {
+            setSheet('');
+            resource.reload();
+          }}
+        />
+      )}
+      {sheet === 'scorer' && (
         <Sheet title="Assign a scorer" onClose={() => setSheet('')}>
           <div className="stack">
             <p className="muted">The creator can assign one other player to score.</p>
@@ -656,7 +675,43 @@ function Commentary({ game }) {
   );
 }
 
-function MatchInfo({ match, owner, assign }) {
+function LeaderboardRuleNote({ match, onClaim }) {
+  const eligibility = match?.leaderboardEligibility;
+  if (!eligibility) return null;
+  const { counts, minOvers, minRegisteredPerSide, hasGuests, reasons } = eligibility;
+  const regRule =
+    minRegisteredPerSide > 0
+      ? ` and at least ${minRegisteredPerSide} registered players per side`
+      : '';
+  return (
+    <div className="card panel stack-sm">
+      <div className="spread wrap">
+        <span className="inline">
+          <Info size={16} className={counts ? 'text-green' : 'muted'} />
+          <strong>Why isn’t my match counted?</strong>
+        </span>
+        {hasGuests && match.status !== 'abandoned' && match.code && (
+          <Button variant="ghost" onClick={onClaim}>
+            Claim guest stats
+          </Button>
+        )}
+      </div>
+      <p className="caption">
+        {counts
+          ? `Global leaderboards rank public stats matches with at least ${minOvers} overs per innings${regRule}. This match qualifies once completed.`
+          : `Excluded from global leaderboards because ${reasons.join(' and ')}. Public stats matches with at least ${minOvers} overs per innings${regRule} qualify.`}
+      </p>
+      {hasGuests && match.status !== 'abandoned' && (
+        <p className="caption">
+          Played as a guest? Claim your guest name on this match to link your stats to your profile
+          and career totals.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MatchInfo({ match, owner, assign, onClaim }) {
   const tossWinner = [match.teamA, match.teamB].find((team) => idOf(team) === match.toss?.wonBy);
   return (
     <div className="card panel stack-sm">
@@ -736,6 +791,7 @@ function MatchInfo({ match, owner, assign }) {
           </Button>
         )}
       </div>
+      <LeaderboardRuleNote match={match} onClaim={onClaim} />
     </div>
   );
 }

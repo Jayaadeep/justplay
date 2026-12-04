@@ -329,7 +329,11 @@ describe('Phase 1 security hardening', () => {
     const privMoment = (
       await owner
         .post(base + '/moments')
-        .send({ videoUrl: '/demo/moment-01.mp4', matchId: priv._id, category: 'six' })
+        .send({
+          videoUrl: '/uploads/' + randomUUID() + '.mp4',
+          matchId: priv._id,
+          category: 'six',
+        })
         .expect(201)
     ).body.data;
 
@@ -507,13 +511,13 @@ describe('Phase 1 security hardening', () => {
     const m1 = (
       await owner
         .post(base + '/moments')
-        .send({ videoUrl: '/demo/moment-02.mp4', category: 'wicket' })
+        .send({ videoUrl: '/uploads/' + randomUUID() + '.mp4', category: 'wicket' })
         .expect(201)
     ).body.data;
     const m2 = (
       await owner
         .post(base + '/moments')
-        .send({ videoUrl: '/demo/moment-03.mp4', category: 'four' })
+        .send({ videoUrl: '/uploads/' + randomUUID() + '.mp4', category: 'four' })
         .expect(201)
     ).body.data;
 

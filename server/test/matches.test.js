@@ -422,8 +422,8 @@ it('creates, views, likes, saves, comments, edits, reports, and deletes Moments'
       .send({
         caption: 'Big six over long-on',
         category: 'six',
-        videoUrl: '/demo/moment-01.mp4',
-        thumbnailUrl: '/demo/moment-01.jpg',
+        videoUrl: '/uploads/' + randomUUID() + '.mp4',
+        thumbnailUrl: '/uploads/' + randomUUID() + '.jpg',
       })
       .expect(201)
   ).body.data;

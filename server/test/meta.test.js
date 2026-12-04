@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -97,14 +98,15 @@ describe('Phase 5 crawler metadata and public-only guards', () => {
     expect(privMatchHtml.text).not.toContain('Secret Backyard');
     expect(privMatchHtml.text).toContain('Just Play · Local cricket');
 
+    const pubThumb = '/uploads/' + randomUUID() + '.jpg';
     const pubMoment = await Moment.create({
       userId: ownerUser._id,
       matchId: publicMatch._id,
       matchVisibility: 'public',
       caption: 'Massive last-ball boundary!',
       category: 'six',
-      videoUrl: '/demo/moment-01.mp4',
-      thumbnailUrl: '/demo/moment-01.jpg',
+      videoUrl: '/uploads/' + randomUUID() + '.mp4',
+      thumbnailUrl: pubThumb,
     });
     const privMoment = await Moment.create({
       userId: ownerUser._id,
@@ -112,8 +114,8 @@ describe('Phase 5 crawler metadata and public-only guards', () => {
       matchVisibility: 'private',
       caption: 'Hidden private clip',
       category: 'wicket',
-      videoUrl: '/demo/moment-02.mp4',
-      thumbnailUrl: '/demo/moment-02.jpg',
+      videoUrl: '/uploads/' + randomUUID() + '.mp4',
+      thumbnailUrl: '/uploads/' + randomUUID() + '.jpg',
     });
 
     const pubMomentHtml = await request(app)
@@ -121,7 +123,7 @@ describe('Phase 5 crawler metadata and public-only guards', () => {
       .set('User-Agent', 'facebookexternalhit/1.1')
       .expect(200);
     expect(pubMomentHtml.text).toContain('Massive last-ball boundary!');
-    expect(pubMomentHtml.text).toContain('/demo/moment-01.jpg');
+    expect(pubMomentHtml.text).toContain(pubThumb);
 
     const privMomentHtml = await request(app)
       .get(`/moment/${privMoment._id}`)

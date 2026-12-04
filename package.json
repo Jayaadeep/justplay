@@ -15,7 +15,7 @@
     "dev": "concurrently -k -n api,web \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
     "start": "npm run start -w server",
-    "seed": "npm run seed -w server",
+    "cleanup:demo": "npm run cleanup:demo -w server",
     "backfill": "npm run backfill -w server",
     "makeAdmin": "npm run makeAdmin -w server",
     "test": "vitest run",

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "seed": "node src/seed.js",
+    "cleanup:demo": "node src/cleanupDemo.js",
     "backfill": "node src/backfill.js",
     "makeAdmin": "node src/makeAdmin.js"
   },

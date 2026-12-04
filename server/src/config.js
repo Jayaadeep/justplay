@@ -19,8 +19,15 @@ export const config = {
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   publicOrigin: process.env.PUBLIC_ORIGIN || 'http://localhost:5173',
   trustProxy: Number(process.env.TRUST_PROXY || 0),
-  leaderboardMinOvers: Number(process.env.LEADERBOARD_MIN_OVERS || 5),
-  leaderboardMinRegisteredPerSide: Number(process.env.LEADERBOARD_MIN_REGISTERED_PER_SIDE || 2),
+  leaderboardMinOvers:
+    process.env.LEADERBOARD_MIN_OVERS !== undefined && process.env.LEADERBOARD_MIN_OVERS !== ''
+      ? Number(process.env.LEADERBOARD_MIN_OVERS)
+      : 5,
+  leaderboardMinRegisteredPerSide:
+    process.env.LEADERBOARD_MIN_REGISTERED_PER_SIDE !== undefined &&
+    process.env.LEADERBOARD_MIN_REGISTERED_PER_SIDE !== ''
+      ? Number(process.env.LEADERBOARD_MIN_REGISTERED_PER_SIDE)
+      : 0,
   cookies: {
     httpOnly: true,
     secure: isProduction || crossSiteCookies,

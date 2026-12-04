@@ -63,12 +63,10 @@ export const imageUrl = z.union([
   cloudinaryUrl,
   z.literal(''),
   ...(isProduction ? [] : [z.string().regex(/^\/uploads\/[a-f0-9-]{36}\.(jpg|png|webp)$/)]),
-  z.string().regex(/^\/demo\/[a-z0-9-]+\.(jpg|png|webp)$/),
 ]);
 export const videoUrl = z.union([
   cloudinaryUrl,
   ...(isProduction ? [] : [z.string().regex(/^\/uploads\/[a-f0-9-]{36}\.(mp4|webm)$/)]),
-  z.string().regex(/^\/demo\/[a-z0-9-]+\.(mp4|webm)$/),
 ]);
 export const paging = {
   skip: z.coerce.number().int().min(0).max(10000).default(0),
