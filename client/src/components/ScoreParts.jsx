@@ -3,8 +3,10 @@ import { displayName, overText, runRates } from '@just-play/cricket';
 import { AnimatedNumber, Ball, Bat, Chip } from './ui';
 
 export const strikeRate = (row) => (row.balls ? ((100 * row.runs) / row.balls).toFixed(1) : '0.0');
-export const economy = (row) =>
-  row.legalBalls ? ((6 * row.runs) / row.legalBalls).toFixed(1) : '0.0';
+export const economy = (row, ballsPerOver = 6) => {
+  const bpo = Number(ballsPerOver) || 6;
+  return row.legalBalls ? ((bpo * row.runs) / row.legalBalls).toFixed(1) : '0.0';
+};
 
 export function ScoreNumber({ innings }) {
   return <AnimatedNumber value={innings ? innings.runs + '/' + innings.wickets : '–'} />;
@@ -40,12 +42,13 @@ export function BallChip({ ball, empty = false }) {
 }
 
 export function OverChips({ innings, fill = true, summary }) {
+  const bpo = Number(innings.ballsPerOver) || 6;
   const currentOver = Math.max(
     0,
-    Math.floor(innings.legalBalls / 6) -
+    Math.floor(innings.legalBalls / bpo) -
       Number(
         innings.needsBowler ||
-          (innings.ended && innings.legalBalls % 6 === 0 && innings.legalBalls > 0),
+          (innings.ended && innings.legalBalls % bpo === 0 && innings.legalBalls > 0),
       ),
   );
   const actual = summary
@@ -53,7 +56,7 @@ export function OverChips({ innings, fill = true, summary }) {
     : innings.deliveries.filter((delivery) => delivery.overNumber === currentOver);
   const empty =
     fill && !innings.ended && !summary
-      ? Math.max(0, 6 - actual.filter((item) => item.legal).length)
+      ? Math.max(0, bpo - actual.filter((item) => item.legal).length)
       : 0;
   return (
     <div className="ball-chips" aria-label="Over deliveries">
@@ -124,10 +127,15 @@ export function Bowler({ innings, game, change }) {
       <div className="bowler-figures">
         <strong>
           {row
-            ? [overText(row.legalBalls), row.maidens, row.runs, row.wickets].join('–')
+            ? [
+                overText(row.legalBalls, innings.ballsPerOver),
+                row.maidens,
+                row.runs,
+                row.wickets,
+              ].join('–')
             : '0.0–0–0–0'}
         </strong>
-        <small>{row ? economy(row) : '0.0'} economy</small>
+        <small>{row ? economy(row, innings.ballsPerOver) : '0.0'} economy</small>
       </div>
     </Tag>
   );
@@ -145,7 +153,7 @@ export function ScoreHero({ innings, team, feedback, children }) {
           <ScoreNumber innings={innings} />
         </div>
         <p className="muted num">
-          {overText(innings.legalBalls)} / {innings.limitOvers} overs
+          {overText(innings.legalBalls, innings.ballsPerOver)} / {innings.limitOvers} overs
         </p>
       </div>
       <div className="score-rate">

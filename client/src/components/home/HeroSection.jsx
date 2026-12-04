@@ -46,14 +46,15 @@ export function BallCircle({ ball }) {
   );
 }
 
-function lastFiveOvers(deliveries = []) {
+function lastFiveOvers(deliveries = [], ballsPerOver = 6) {
   if (!deliveries.length) return '0/0';
+  const targetBalls = 5 * (Number(ballsPerOver) || 6);
   let legal = 0;
   let runs = 0;
   let wickets = 0;
   for (let i = deliveries.length - 1; i >= 0; i -= 1) {
     const d = deliveries[i];
-    if (d.legal && legal >= 30) break;
+    if (d.legal && legal >= targetBalls) break;
     runs += d.runs || 0;
     if (d.isWicket) wickets += 1;
     if (d.legal) legal += 1;
@@ -61,13 +62,14 @@ function lastFiveOvers(deliveries = []) {
   return `${runs}/${wickets}`;
 }
 
-function currentOverBalls(innings) {
+function currentOverBalls(innings, fallbackBpo = 6) {
   if (!innings?.deliveries?.length) return [];
+  const bpo = Number(innings.ballsPerOver || fallbackBpo) || 6;
   const balls = innings.legalBalls || 0;
   const overNum =
-    innings.needsBowler && balls > 0 && balls % 6 === 0
-      ? Math.floor(balls / 6) - 1
-      : Math.floor(balls / 6);
+    innings.needsBowler && balls > 0 && balls % bpo === 0
+      ? Math.floor(balls / bpo) - 1
+      : Math.floor(balls / bpo);
   return innings.deliveries.filter((d) => d.overNumber === overNum);
 }
 
@@ -151,7 +153,10 @@ export function FeaturedMatch({
   const battingId = innings?.battingTeam;
   const isFirst = !innings?.target;
   const isBreak = full.status === 'innings-break' || game?.status === 'innings-break';
-  const rates = innings ? runRates({ ...innings, limitOvers: full.oversPerInnings }) : null;
+  const bpo = Number(innings?.ballsPerOver || full.ballsPerOver || 6);
+  const rates = innings
+    ? runRates({ ...innings, limitOvers: full.oversPerInnings, ballsPerOver: bpo })
+    : null;
   const battingTeam = battingId === aId ? full.teamA : full.teamB;
   const isResult = mode === 'result' || full.status === 'completed';
 
@@ -239,7 +244,7 @@ export function FeaturedMatch({
 
   const bowlerId = innings?.bowler;
   const bowlerStat = !isResult && bowlerId && innings?.bowling?.[bowlerId];
-  const overBalls = !isResult && innings?.deliveries ? currentOverBalls(innings) : [];
+  const overBalls = !isResult && innings?.deliveries ? currentOverBalls(innings, bpo) : [];
   const { topBatter, topBowler } = isResult
     ? topPerformersOfMatch(game)
     : { topBatter: null, topBowler: null };
@@ -299,7 +304,9 @@ export function FeaturedMatch({
                       <span className="mono">
                         {score.runs}/{score.wickets}
                       </span>
-                      <small className="mono">({overText(score.legalBalls)})</small>
+                      <small className="mono">
+                        ({overText(score.legalBalls, score.ballsPerOver || full.ballsPerOver)})
+                      </small>
                     </>
                   ) : (
                     <small className="mono">Yet to bat</small>
@@ -390,7 +397,7 @@ export function FeaturedMatch({
                 <div className="jp-mini-bowler">
                   <span>Bowling: {displayName(game, bowlerId)}</span>
                   <strong className="mono">
-                    {overText(bowlerStat.legalBalls)}-{bowlerStat.maidens}-{bowlerStat.runs}-
+                    {overText(bowlerStat.legalBalls, bpo)}-{bowlerStat.maidens}-{bowlerStat.runs}-
                     {bowlerStat.wickets}
                   </strong>
                 </div>

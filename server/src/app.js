@@ -13,6 +13,7 @@ import { createLimiters } from './limits.js';
 import { deleteMomentMedia, mediaRouter, uploads } from './media.js';
 import { Moment, momentsRouter } from './moments.js';
 import { createNotification, notificationsRouter } from './notifications.js';
+import { renderBrandOgPng, renderMatchOgPng } from './ogImage.js';
 import { leaderboard, leaderInput, MatchPlayerStats, statsRouter } from './stats.js';
 import {
   Tournament,
@@ -280,9 +281,24 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
     });
   });
 
+  api.get('/matches/:id/og.png', async (req, res) => {
+    const parsed = id.safeParse(req.params.id);
+    if (!parsed.success) return notFound('We couldn’t find that match.');
+    const match = await Match.findOne({ _id: parsed.data, visibility: 'public' })
+      .populate('teamA teamB', 'name shortName')
+      .select(
+        'title teamA teamB venue city oversPerInnings ballsPerOver status innings result revision',
+      )
+      .lean();
+    if (!match) return notFound('We couldn’t find that match.');
+    res.type('png').set('Cache-Control', 'public, max-age=60').send(renderMatchOgPng(match));
+  });
   api.use('/matches', matchesRouter({ limiters }), scoringRouter());
   api.use((_req, _res) => notFound('That API route doesn’t exist.'));
   app.use('/api/v1', api);
+  app.get('/og-default.png', (_req, res) => {
+    res.type('png').set('Cache-Control', 'public, max-age=86400').send(renderBrandOgPng());
+  });
 
   const clientDist = join(root, 'client/dist');
   const indexHtmlPath = join(clientDist, 'index.html');
@@ -296,22 +312,28 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  const absUrl = (pathOrUrl) => new URL(pathOrUrl || '/', config.publicOrigin).href;
+  const defaultImage = absUrl('/og-default.png');
   const defaultMeta = {
     title: 'Just Play · Local cricket',
     description: 'Score your local cricket matches live and share the moments worth a replay.',
-    image: '/icon.svg',
+    image: defaultImage,
   };
-  const renderMetaHtml = ({ title, description, image = '/icon.svg', url }) => {
+  const renderMetaHtml = ({ title, description, image = defaultImage, url }) => {
     const safeTitle = escapeHtml(title || defaultMeta.title);
     const safeDesc = escapeHtml(description || defaultMeta.description);
-    const safeImg = escapeHtml(image || defaultMeta.image);
+    const safeImg = escapeHtml(absUrl(image || defaultImage));
     const safeUrl = escapeHtml(url || config.publicOrigin);
     if (templateHtml) {
-      return templateHtml
+      let html = templateHtml
         .replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`)
         .replace(
           /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
           `<meta name="description" content="${safeDesc}" />`,
+        )
+        .replace(
+          /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:url" content="${safeUrl}" />`,
         )
         .replace(
           /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
@@ -332,7 +354,18 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
         .replace(
           /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
           `<meta name="twitter:description" content="${safeDesc}" />`,
+        )
+        .replace(
+          /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="twitter:image" content="${safeImg}" />`,
         );
+      if (!/property="og:url"/i.test(html)) {
+        html = html.replace(
+          '</head>',
+          `  <meta property="og:url" content="${safeUrl}" />\n  </head>`,
+        );
+      }
+      return html;
     }
     return `<!doctype html>
 <html lang="en">
@@ -342,13 +375,14 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
     <meta name="description" content="${safeDesc}" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Just Play" />
+    <meta property="og:url" content="${safeUrl}" />
     <meta property="og:title" content="${safeTitle}" />
     <meta property="og:description" content="${safeDesc}" />
     <meta property="og:image" content="${safeImg}" />
-    <meta property="og:url" content="${safeUrl}" />
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${safeTitle}" />
     <meta name="twitter:description" content="${safeDesc}" />
+    <meta name="twitter:image" content="${safeImg}" />
   </head>
   <body></body>
 </html>`;
@@ -378,7 +412,7 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
         meta = {
           title: `${matchup} · Just Play`,
           description: `${match.oversPerInnings} overs at ${match.venue}${match.city ? ', ' + match.city : ''}${scorePart}`,
-          image: defaultMeta.image,
+          image: absUrl('/api/v1/matches/' + match._id + '/og.png'),
           url,
         };
       }
@@ -404,7 +438,7 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
         meta = {
           title: `${moment.userId?.name ? moment.userId.name + ' · ' : ''}Cricket Moment · Just Play`,
           description: moment.caption || 'Watch this cricket highlight on Just Play.',
-          image: moment.thumbnailUrl || defaultMeta.image,
+          image: moment.thumbnailUrl ? absUrl(moment.thumbnailUrl) : defaultImage,
           url,
         };
       }

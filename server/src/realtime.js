@@ -24,6 +24,7 @@ function compactMatchSummary(game, delivery) {
         runs: inn.runs,
         wickets: inn.wickets,
         legalBalls: inn.legalBalls,
+        ballsPerOver: Number(inn.ballsPerOver) || 6,
         target: inn.target,
         extras: inn.extras,
         isSuperOver: inn.isSuperOver,

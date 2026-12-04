@@ -23,6 +23,7 @@ const Leaderboards = lazy(() => import('./pages/Leaderboards'));
 const Score = lazy(() => import('./pages/Score'));
 const MatchWizard = lazy(() => import('./pages/MatchWizard'));
 const JoinPage = lazy(() => import('./pages/JoinPage'));
+const Admin = lazy(() => import('./pages/Admin'));
 const Home = lazy(() => import('./pages/Home'));
 
 function Layout() {
@@ -239,6 +240,14 @@ export default function App() {
               }
             />
             <Route path="/settings" element={<Profile mode="settings" />} />
+            <Route
+              path="/admin"
+              element={
+                <RequireUser>
+                  <Admin />
+                </RequireUser>
+              }
+            />
             <Route
               path="*"
               element={

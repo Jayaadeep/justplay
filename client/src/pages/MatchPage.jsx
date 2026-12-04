@@ -179,7 +179,7 @@ function Viewer({ id }) {
           {compact && innings && (
             <strong>
               {activeTeam?.shortName} {innings.runs}/{innings.wickets} (
-              {overText(innings.legalBalls)})
+              {overText(innings.legalBalls, innings.ballsPerOver || match.ballsPerOver)})
             </strong>
           )}
         </div>
@@ -379,7 +379,10 @@ function MatchHero({ match, game }) {
   const chase =
     rates?.needed !== null && rates?.needed !== undefined && game.status !== 'completed';
   const progress = innings
-    ? Math.min(100, (innings.legalBalls / (innings.limitOvers * 6)) * 100)
+    ? Math.min(
+        100,
+        (innings.legalBalls / (innings.limitOvers * (Number(innings.ballsPerOver) || 6))) * 100,
+      )
     : 0;
   const chaseMeter = chase
     ? Math.min(
@@ -415,7 +418,8 @@ function MatchHero({ match, game }) {
               </div>
               <p className="caption">
                 {played
-                  ? overText(played.legalBalls) + ' overs'
+                  ? overText(played.legalBalls, played.ballsPerOver || match.ballsPerOver) +
+                    ' overs'
                   : game?.innings.length
                     ? 'Yet to bat'
                     : team.shortName}
@@ -475,7 +479,7 @@ function lastWicket(game, innings) {
     '/' +
     last.wicket +
     ' (' +
-    overText(last.legalBalls) +
+    overText(last.legalBalls, last.ballsPerOver || game.definition?.ballsPerOver) +
     ')'
   );
 }
@@ -541,7 +545,8 @@ function Scorecard({ game, match }) {
             <tr className="scorecard-total">
               <th scope="row">Total</th>
               <td colSpan={5}>
-                {innings.runs}/{innings.wickets} · {overText(innings.legalBalls)} ov
+                {innings.runs}/{innings.wickets} ·{' '}
+                {overText(innings.legalBalls, innings.ballsPerOver || match.ballsPerOver)} ov
               </td>
             </tr>
           </tbody>
@@ -562,7 +567,7 @@ function Scorecard({ game, match }) {
             {innings.fallOfWickets.map((fall) => (
               <Chip key={fall.wicket}>
                 {fall.score}/{fall.wicket} {displayName(game, fall.playerId)} (
-                {overText(fall.legalBalls)})
+                {overText(fall.legalBalls, innings.ballsPerOver || match.ballsPerOver)})
               </Chip>
             ))}
           </div>
@@ -584,11 +589,11 @@ function Scorecard({ game, match }) {
             {Object.values(innings.bowling).map((row) => (
               <tr key={row.playerId}>
                 <th scope="row">{displayName(game, row.playerId)}</th>
-                <td>{overText(row.legalBalls)}</td>
+                <td>{overText(row.legalBalls, innings.ballsPerOver || match.ballsPerOver)}</td>
                 <td>{row.maidens}</td>
                 <td>{row.runs}</td>
                 <td>{row.wickets}</td>
-                <td>{economy(row)}</td>
+                <td>{economy(row, innings.ballsPerOver || match.ballsPerOver)}</td>
               </tr>
             ))}
           </tbody>
@@ -608,7 +613,8 @@ function Commentary({ game }) {
       innings.deliveries.map((ball, index) => ({
         ball,
         summary:
-          ball.legal && ball.ballInOver === 6
+          ball.legal &&
+          ball.ballInOver === (Number(innings.ballsPerOver || game.definition?.ballsPerOver) || 6)
             ? innings.overSummaries.find((item) => item.over === ball.overNumber + 1)
             : null,
         first: index === 0,

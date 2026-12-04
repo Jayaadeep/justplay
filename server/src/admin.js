@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { requireAdmin, requireAuth } from './auth.js';
 import { id, notFound, paging, success, transact } from './http.js';
 import { Moment, MomentComment, MomentLike, MomentReport, MomentSave } from './moments.js';
@@ -62,6 +63,37 @@ export function adminRouter() {
     });
     await req.app.locals.deleteMomentMedia?.(deleted);
     success(res);
+  });
+
+  router.post('/moments/:id/hide', async (req, res) => {
+    const momentId = id.parse(req.params.id);
+    const { hidden } = z.object({ hidden: z.boolean().default(true) }).parse(req.body);
+    const moment = await Moment.findByIdAndUpdate(
+      momentId,
+      { $set: { isHidden: hidden } },
+      { new: true },
+    )
+      .select('_id isHidden')
+      .lean();
+    if (!moment) notFound('We couldn’t find that Moment.');
+    success(res, moment);
+  });
+
+  router.post('/moments/:id/dismiss', async (req, res) => {
+    const momentId = id.parse(req.params.id);
+    const moment = await transact(async (session) => {
+      const updated = await Moment.findByIdAndUpdate(
+        momentId,
+        { $set: { isHidden: false } },
+        { new: true, session },
+      )
+        .select('_id isHidden')
+        .lean();
+      if (!updated) notFound('We couldn’t find that Moment.');
+      await MomentReport.deleteMany({ momentId }, { session });
+      return updated;
+    });
+    success(res, moment);
   });
 
   router.delete('/comments/:id', async (req, res) => {

@@ -7,13 +7,15 @@ import { createApp } from '../src/app.js';
 import { fuzzyMatchName } from '../src/claimMatch.js';
 import { cleanupDemoData } from '../src/cleanupDemo.js';
 import { localReplicaSet } from '../src/db.js';
+import { makeAdmin } from '../src/makeAdmin.js';
+import { UploadedMedia } from '../src/media.js';
 import {
-  BallEvent,
-  GuestDismissal,
   Match,
   MatchRequest,
   MatchWatch,
   Team,
+  BallEvent,
+  GuestDismissal,
 } from '../src/matchModels.js';
 import { Follow, PasswordReset, RefreshSession, User } from '../src/models.js';
 import {
@@ -56,6 +58,7 @@ beforeAll(async () => {
       MatchRequest,
       BallEvent,
       GuestDismissal,
+      UploadedMedia,
       MatchPlayerStats,
       PlayerStats,
       Moment,
@@ -547,5 +550,56 @@ describe('Phase 2 bug fixes', () => {
     expect(await Match.exists({ _id: demoMatch._id })).toBeNull();
     expect(await User.exists({ _id: ownerUser._id })).not.toBeNull();
     expect(await Match.exists({ _id: m5._id })).not.toBeNull();
+  });
+
+  it('enforces server-verified moment duration <= 60s and supports admin hide/dismiss moderation', async () => {
+    const longUrl = '/uploads/' + randomUUID() + '.mp4';
+    await UploadedMedia.create({
+      url: longUrl,
+      userId: ownerUser._id,
+      kind: 'video',
+      duration: 75,
+    });
+    await owner
+      .post(base + '/moments')
+      .send({ videoUrl: longUrl, duration: 15, category: 'six' })
+      .expect(422);
+
+    const validUrl = '/uploads/' + randomUUID() + '.mp4';
+    await UploadedMedia.create({
+      url: validUrl,
+      userId: ownerUser._id,
+      kind: 'video',
+      duration: 42.5,
+    });
+    const moment = (
+      await owner
+        .post(base + '/moments')
+        .send({ videoUrl: validUrl, duration: 5, category: 'wicket', caption: 'Clean clip' })
+        .expect(201)
+    ).body.data;
+    expect(moment.duration).toBe(42.5);
+
+    // Non-admin rejected; admin can hide and dismiss reports
+    await p2.post(`${base}/moments/${moment._id}/report`).send({ reason: 'spam' }).expect(200);
+    await p2.post(`${base}/admin/moments/${moment._id}/hide`).send({ hidden: true }).expect(403);
+
+    await makeAdmin('owner.bug@example.com');
+    const hidden = (
+      await owner
+        .post(`${base}/admin/moments/${moment._id}/hide`)
+        .send({ hidden: true })
+        .expect(200)
+    ).body.data;
+    expect(hidden.isHidden).toBe(true);
+
+    const dismissed = (
+      await owner.post(`${base}/admin/moments/${moment._id}/dismiss`).send({}).expect(200)
+    ).body.data;
+    expect(dismissed.isHidden).toBe(false);
+    expect(await MomentReport.countDocuments({ momentId: moment._id })).toBe(0);
+
+    const remainingReports = (await owner.get(`${base}/admin/reports`).expect(200)).body.data;
+    expect(remainingReports.some((r) => String(r.moment._id) === moment._id)).toBe(false);
   });
 });

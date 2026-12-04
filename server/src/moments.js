@@ -17,6 +17,7 @@ import {
 } from './http.js';
 import { canScore, readMatch } from './matches.js';
 import { Match, MatchWatch, Team } from './matchModels.js';
+import { cloudinary, hasCloud, MAX_MOMENT_DURATION, UploadedMedia } from './media.js';
 import { Follow, model, ref, Schema, timestamps, User } from './models.js';
 import { publicFields } from './users.js';
 
@@ -310,12 +311,40 @@ export function momentsRouter({ limiters } = {}) {
 
   router.post('/', l.createMoment || noop, requireAuth, async (req, res) => {
     const input = createInput.parse(req.body);
+    let verifiedDuration = input.duration;
+    const mediaRecord = await UploadedMedia.findOne({ url: input.videoUrl })
+      .select('duration publicId')
+      .lean();
+    if (typeof mediaRecord?.duration === 'number') {
+      if (mediaRecord.duration > MAX_MOMENT_DURATION) {
+        throw new HttpError(422, 'Moments must be 60 seconds or shorter.', 'VIDEO_TOO_LONG');
+      }
+      verifiedDuration = Math.min(MAX_MOMENT_DURATION, Number(mediaRecord.duration.toFixed(2)));
+    } else if (hasCloud && (input.cloudinaryPublicId || mediaRecord?.publicId)) {
+      const pid = input.cloudinaryPublicId || mediaRecord?.publicId;
+      try {
+        const asset = await cloudinary.api.resource(pid, { resource_type: 'video' });
+        if (typeof asset?.duration === 'number') {
+          if (asset.duration > MAX_MOMENT_DURATION) {
+            throw new HttpError(422, 'Moments must be 60 seconds or shorter.', 'VIDEO_TOO_LONG');
+          }
+          verifiedDuration = Math.min(MAX_MOMENT_DURATION, Number(asset.duration.toFixed(2)));
+        }
+      } catch (err) {
+        if (err instanceof HttpError) throw err;
+      }
+    }
     let matchVisibility = 'public';
     if (input.matchId) {
       const match = await readMatch(input.matchId, { userId: req.userId });
       matchVisibility = match.visibility || 'public';
     }
-    const created = await Moment.create({ ...input, matchVisibility, userId: req.userId });
+    const created = await Moment.create({
+      ...input,
+      duration: verifiedDuration,
+      matchVisibility,
+      userId: req.userId,
+    });
     const populated = await Moment.findById(created._id).populate('userId', publicFields).lean();
     success(
       res,

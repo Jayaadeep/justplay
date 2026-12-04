@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldAlert,
   Trophy,
   UserRound,
   Users,
@@ -397,6 +398,11 @@ export function TopNav() {
                     <Link to="/settings" onClick={() => setMenuOpen(false)}>
                       <Settings size={16} /> Settings
                     </Link>
+                    {user.isAdmin && (
+                      <Link to="/admin" onClick={() => setMenuOpen(false)}>
+                        <ShieldAlert size={16} /> Moderation
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={async () => {

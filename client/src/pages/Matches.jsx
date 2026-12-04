@@ -28,7 +28,6 @@ const filters = [
   ['mine', 'My matches'],
   ['teams', 'My teams'],
   ['tournament', 'Tournament'],
-  ['intl', 'International'],
 ];
 export default function Matches() {
   const user = useAuth((state) => state.user);

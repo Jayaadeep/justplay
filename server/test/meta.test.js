@@ -89,6 +89,21 @@ describe('Phase 5 crawler metadata and public-only guards', () => {
     expect(pubMatchHtml.text).toContain('og:title');
     expect(pubMatchHtml.text).toContain('twitter:card');
     expect(pubMatchHtml.text).toContain('84/3');
+    expect(pubMatchHtml.text).toContain(`/api/v1/matches/${publicMatch._id}/og.png`);
+    expect(pubMatchHtml.text).toContain(`/match/${publicMatch._id}`);
+
+    const ogPngRes = await request(app)
+      .get(`/api/v1/matches/${publicMatch._id}/og.png`)
+      .expect(200);
+    expect(ogPngRes.headers['content-type']).toContain('image/png');
+    expect(Buffer.from(ogPngRes.body).subarray(0, 8)).toEqual(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    );
+
+    const brandPngRes = await request(app).get('/og-default.png').expect(200);
+    expect(brandPngRes.headers['content-type']).toContain('image/png');
+
+    await request(app).get(`/api/v1/matches/${privateMatch._id}/og.png`).expect(404);
 
     const privMatchHtml = await request(app)
       .get(`/match/${privateMatch._id}`)

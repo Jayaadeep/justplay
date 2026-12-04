@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Calendar, ChevronRight, MapPin, Play, Shield } from 'lucide-react';
+import { overText } from '@just-play/cricket';
 import { idOf, matchPath } from '../api';
 import { AnimatedNumber, Chip, LiveBadge } from './ui';
 
-export const overs = (balls = 0) => Math.floor(balls / 6) + '.' + (balls % 6);
+export const overs = (balls = 0, ballsPerOver = 6) => overText(balls, ballsPerOver);
 export const matchTitle = (match) =>
   match.title || [match.teamA?.name, match.teamB?.name].filter(Boolean).join(' vs ');
 export const formatDate = (
@@ -51,7 +52,8 @@ export function resultText(match) {
 function chaseSummary(match, current) {
   if (!current?.target) return '';
   const runsNeeded = Math.max(0, current.target - (current.runs || 0));
-  const totalBalls = (match.oversPerInnings || 0) * 6;
+  const bpo = Number(current.ballsPerOver || match.ballsPerOver || 6);
+  const totalBalls = (match.oversPerInnings || 0) * bpo;
   const ballsLeft = Math.max(0, totalBalls - (current.legalBalls || 0));
   const batting = [match.teamA, match.teamB].find((t) => idOf(t) === current.battingTeam);
   const label = batting?.shortName || batting?.name || 'Batting team';
@@ -113,7 +115,9 @@ export function MatchCard({ match, featured = false }) {
               {score ? (
                 <span className="match-team-score">
                   <AnimatedNumber value={score.runs + '/' + score.wickets} />
-                  <small>{overs(score.legalBalls)} ov</small>
+                  <small>
+                    {overs(score.legalBalls, score.ballsPerOver || match.ballsPerOver)} ov
+                  </small>
                 </span>
               ) : (
                 live && <span className="match-team-yet">Yet to bat</span>

@@ -6,6 +6,7 @@ import {
   eligibleBatters,
   eligibleBowlers,
   nextInningsTeams,
+  overText,
   prepareUndo,
   replayGame,
   RulesError,
@@ -346,6 +347,44 @@ describe('single batting mode', () => {
       bowler: 'a1',
       keeper: null,
       target: 19,
+    });
+  });
+
+  it('supports custom ballsPerOver (4 and 8 balls) for overs, strike rotation, limits, maidens, and run rates', () => {
+    expect(overText(9, 8)).toBe('1.1');
+    expect(overText(5, 4)).toBe('1.1');
+
+    const box = start({ ballsPerOver: 8, oversPerInnings: 2, maxOversPerBowler: 1 });
+    // After 6 balls, over is NOT complete yet (stays at 0.6, same bowler)
+    const afterSix = fill(box, [0, 0, 0, 0, 0, 0]);
+    expect(activeInnings(afterSix)).toMatchObject({
+      legalBalls: 6,
+      needsBowler: false,
+      striker: 'a1',
+    });
+    expect(overText(activeInnings(afterSix).legalBalls, 8)).toBe('0.6');
+    // After 8 balls, over ends -> maiden credited, strike rotates, needs new bowler
+    const afterEight = fill(afterSix, [0, 0]);
+    expect(activeInnings(afterEight)).toMatchObject({
+      legalBalls: 8,
+      needsBowler: true,
+      striker: 'a2',
+      overSummaries: [{ over: 1, runs: 0, maiden: true }],
+    });
+    expect(activeInnings(afterEight).bowling.b1.maidens).toBe(1);
+    expect(() => hit(afterEight)).toThrow('Choose a new bowler');
+    // Bowler b1 hit 1-over limit (8 legal balls) and cannot bowl in over 2
+    expect(eligibleBowlers(afterEight).some((p) => p.playerId === 'b1')).toBe(false);
+
+    const overTwo = fill(
+      next(afterEight, { type: 'change-bowler', playerId: 'b2' }),
+      [2, 2, 2, 2, 2, 2, 2, 2],
+    );
+    expect(overTwo.status).toBe('innings-break');
+    const chase8 = open(overTwo);
+    expect(runRates(activeInnings(chase8))).toMatchObject({
+      remaining: 16,
+      needed: 17,
     });
   });
 });

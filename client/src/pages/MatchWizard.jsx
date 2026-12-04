@@ -73,6 +73,7 @@ function Wizard({ existing }) {
   const [slot, setSlot] = useState(0);
   const [overs, setOvers] = useState(existing?.oversPerInnings || 12);
   const [custom, setCustom] = useState(false);
+  const [ballsPerOver, setBallsPerOver] = useState(existing?.ballsPerOver || 6);
   const [players, setPlayers] = useState(existing?.playersPerSide || 11);
   const [maxOvers, setMaxOvers] = useState(0);
   const [singleBatting, setSingleBatting] = useState(Boolean(existing?.singleBatting));
@@ -234,6 +235,7 @@ function Wizard({ existing }) {
             teamA: teams[0]._id,
             teamB: teams[1]._id,
             oversPerInnings: overs,
+            ballsPerOver,
             playersPerSide: players,
             maxOversPerBowler: maxOvers || undefined,
             singleBatting,
@@ -365,6 +367,15 @@ function Wizard({ existing }) {
                   max={50}
                 />
               )}
+            </Rule>
+            <Rule label="Balls per over">
+              <Stepper
+                label="Balls per over"
+                value={ballsPerOver}
+                min={4}
+                max={8}
+                onChange={setBallsPerOver}
+              />
             </Rule>
             <Rule label="Players per side">
               <Stepper

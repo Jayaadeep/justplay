@@ -11,7 +11,10 @@ export const dismissalTypes = [
 export const extraTypes = ['wide', 'no-ball', 'bye', 'leg-bye'];
 export const bowlerDismissals = ['bowled', 'caught', 'lbw', 'stumped', 'hit wicket'];
 export const fielderDismissals = ['caught', 'run out', 'stumped'];
-export const overText = (balls) => Math.floor(balls / 6) + '.' + (balls % 6);
+export const overText = (balls = 0, ballsPerOver = 6) => {
+  const bpo = Math.max(1, Number(ballsPerOver) || 6);
+  return Math.floor(balls / bpo) + '.' + (balls % bpo);
+};
 
 export class RulesError extends Error {}
 
@@ -31,6 +34,7 @@ export function gameDefinition(match) {
     firstBatting: match.toss?.wonBy ? (battingA ? teamA : teamB) : null,
     lineup: match.lineup,
     oversPerInnings: match.oversPerInnings,
+    ballsPerOver: Number(match.ballsPerOver) || 6,
     playersPerSide: match.playersPerSide,
     maxOversPerBowler: match.maxOversPerBowler ?? Math.ceil(match.oversPerInnings / 5),
     singleBatting: Boolean(match.singleBatting),
@@ -77,10 +81,11 @@ export function eligibleBatters(game) {
 }
 
 function bowlerIsEligible(innings, playerId, replacing) {
-  const legalRemaining = innings.maxOvers * 6 - (innings.bowling[playerId]?.legalBalls || 0);
+  const bpo = Number(innings.ballsPerOver) || 6;
+  const legalRemaining = innings.maxOvers * bpo - (innings.bowling[playerId]?.legalBalls || 0);
   const needed = Math.min(
-    innings.limitOvers * 6 - innings.legalBalls,
-    6 - (innings.legalBalls % 6),
+    innings.limitOvers * bpo - innings.legalBalls,
+    bpo - (innings.legalBalls % bpo),
   );
   return (
     legalRemaining >= needed &&
@@ -178,6 +183,7 @@ function openInnings(game, action) {
     isSuperOver,
     limitOvers: isSuperOver ? 1 : definition.oversPerInnings,
     maxOvers: isSuperOver ? 1 : definition.maxOversPerBowler,
+    ballsPerOver: isSuperOver ? 6 : Number(definition.ballsPerOver) || 6,
     wicketLimit: singleBatting
       ? Math.min(isSuperOver ? 2 : definition.playersPerSide, definition.playersPerSide)
       : Math.min(isSuperOver ? 2 : 10, definition.playersPerSide - 1),
@@ -255,9 +261,10 @@ function closeInnings(game, reason) {
 
 function endIfNeeded(game) {
   const innings = activeInnings(game);
+  const bpo = Number(innings.ballsPerOver) || 6;
   if (innings.target && innings.runs >= innings.target) closeInnings(game, 'target');
   else if (innings.wickets >= innings.wicketLimit) closeInnings(game, 'all-out');
-  else if (innings.legalBalls >= innings.limitOvers * 6) closeInnings(game, 'overs');
+  else if (innings.legalBalls >= innings.limitOvers * bpo) closeInnings(game, 'overs');
 }
 
 function advanceEnds(innings, singleBatting = false) {
@@ -451,14 +458,15 @@ function ball(game, innings, action, eventId) {
   const singleBatting = Boolean(game.definition.singleBatting);
   const figures = ensureBowling(innings);
   const runs = resolveRuns(action);
+  const bpo = Number(innings.ballsPerOver) || 6;
   requireRule(
-    singleBatting || !runs.legal || figures.legalBalls < innings.maxOvers * 6,
+    singleBatting || !runs.legal || figures.legalBalls < innings.maxOvers * bpo,
     'This bowler has reached their over limit.',
   );
   const dismissal = resolveDismissal(game, innings, action, runs);
   const batter = innings.batting[innings.striker];
-  const over = Math.floor(innings.legalBalls / 6);
-  const ballInOver = (innings.legalBalls % 6) + 1;
+  const over = Math.floor(innings.legalBalls / bpo);
+  const ballInOver = (innings.legalBalls % bpo) + 1;
   const delivery = {
     id: eventId || innings.number + ':' + (innings.deliveries.length + 1),
     inningsNumber: innings.number,
@@ -528,7 +536,7 @@ function ball(game, innings, action, eventId) {
     if (!innings.ended) sendBatter(innings, action.nextBatterId);
   }
   if (singleBatting && dismissal && !innings.ended) innings.needsBowler = true;
-  if (runs.legal && innings.legalBalls % 6 === 0) {
+  if (runs.legal && innings.legalBalls % bpo === 0) {
     const balls = innings.deliveries.filter((item) => item.overNumber === over);
     const maiden = innings.overBowlers.length === 1 && balls.every((item) => item.bowlerRuns === 0);
     if (maiden) figures.maidens += 1;
@@ -728,6 +736,7 @@ export function scoringSnapshot(game) {
         runs,
         wickets,
         legalBalls,
+        ballsPerOver,
         target,
         extras,
         isSuperOver,
@@ -739,6 +748,7 @@ export function scoringSnapshot(game) {
         runs,
         wickets,
         legalBalls,
+        ballsPerOver: Number(ballsPerOver) || 6,
         target,
         extras,
         isSuperOver,
@@ -750,11 +760,12 @@ export function scoringSnapshot(game) {
 }
 
 export function runRates(innings) {
-  const remaining = Math.max(0, innings.limitOvers * 6 - innings.legalBalls);
+  const bpo = Number(innings?.ballsPerOver) || 6;
+  const remaining = Math.max(0, innings.limitOvers * bpo - innings.legalBalls);
   const needed = innings.target ? Math.max(0, innings.target - innings.runs) : null;
   return {
-    current: innings.legalBalls ? (6 * innings.runs) / innings.legalBalls : 0,
-    required: needed === null ? null : remaining ? (6 * needed) / remaining : null,
+    current: innings.legalBalls ? (bpo * innings.runs) / innings.legalBalls : 0,
+    required: needed === null ? null : remaining ? (bpo * needed) / remaining : null,
     remaining,
     needed,
   };

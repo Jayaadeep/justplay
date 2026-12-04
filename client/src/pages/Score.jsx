@@ -396,7 +396,8 @@ function ScorePad({ id }) {
                 : 'Innings break'}
           </h1>
           <p>
-            {team?.name} {innings.runs}/{innings.wickets} · {overText(innings.legalBalls)} overs
+            {team?.name} {innings.runs}/{innings.wickets} ·{' '}
+            {overText(innings.legalBalls, innings.ballsPerOver)} overs
           </p>
           {game.interval !== 'tied' && (
             <div className="target-box">

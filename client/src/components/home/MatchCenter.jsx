@@ -18,8 +18,9 @@ function cardFooterNote(match) {
   const innings = match.innings || [];
   const current = innings.at(-1);
   if (current?.target && ['live', 'innings-break'].includes(match.status)) {
+    const bpo = Number(current.ballsPerOver || match.ballsPerOver || 6);
     const needed = Math.max(0, current.target - (current.runs || 0));
-    const left = Math.max(0, (match.oversPerInnings || 0) * 6 - (current.legalBalls || 0));
+    const left = Math.max(0, (match.oversPerInnings || 0) * bpo - (current.legalBalls || 0));
     const batting = [match.teamA, match.teamB].find((t) => idOf(t) === current.battingTeam);
     return {
       text: `${batting?.shortName || batting?.name || 'Team'} need ${needed} off ${left}`,
@@ -27,7 +28,8 @@ function cardFooterNote(match) {
     };
   }
   if (['live', 'innings-break'].includes(match.status) && current?.legalBalls > 0) {
-    const crr = ((current.runs * 6) / current.legalBalls).toFixed(2);
+    const bpo = Number(current.ballsPerOver || match.ballsPerOver || 6);
+    const crr = ((current.runs * bpo) / current.legalBalls).toFixed(2);
     return { text: `CRR ${crr} · ${match.venue}`, tone: 'chase' };
   }
   if (match.status === 'upcoming') {
@@ -111,7 +113,9 @@ export function MatchCenterCard({ match }) {
               {score ? (
                 <span className="jp-mc-score mono">
                   {score.runs}/{score.wickets}{' '}
-                  <small className="jp-mc-ov">({overs(score.legalBalls)})</small>
+                  <small className="jp-mc-ov">
+                    ({overs(score.legalBalls, score.ballsPerOver || match.ballsPerOver)})
+                  </small>
                 </span>
               ) : (
                 <span className="jp-mc-score mono muted-score">{live ? 'YTB' : '—'}</span>

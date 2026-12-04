@@ -9,6 +9,60 @@ import multer from 'multer';
 import { requireAuth } from './auth.js';
 import { config, isProduction, root } from './config.js';
 import { HttpError, success } from './http.js';
+import { model, ref, Schema } from './models.js';
+
+export const MAX_MOMENT_DURATION = 60;
+
+const uploadedMediaSchema = new Schema({
+  url: { type: String, required: true, unique: true },
+  publicId: String,
+  userId: ref('User', { required: true }),
+  kind: { type: String, enum: ['image', 'video'], required: true },
+  duration: Number,
+  createdAt: { type: Date, default: Date.now, expires: 86400 },
+});
+export const UploadedMedia = model('UploadedMedia', uploadedMediaSchema);
+
+export function mp4DurationSeconds(buffer) {
+  if (!buffer || buffer.length < 24 || buffer.toString('ascii', 4, 8) !== 'ftyp') return null;
+  let offset = 0;
+  const maxScan = Math.min(buffer.length, 4 * 1024 * 1024);
+  while (offset + 8 <= maxScan) {
+    let size = buffer.readUInt32BE(offset);
+    const type = buffer.toString('ascii', offset + 4, offset + 8);
+    if (size === 0) break;
+    let headerSize = 8;
+    if (size === 1 && offset + 16 <= maxScan) {
+      size = Number(buffer.readBigUInt64BE(offset + 8));
+      headerSize = 16;
+    }
+    if (size < headerSize || offset + size > buffer.length) break;
+    if (type === 'moov') {
+      let inner = offset + headerSize;
+      const end = offset + size;
+      while (inner + 8 <= end) {
+        const childSize = buffer.readUInt32BE(inner);
+        const childType = buffer.toString('ascii', inner + 4, inner + 8);
+        if (childSize < 8 || inner + childSize > end) break;
+        if (childType === 'mvhd' && inner + 28 <= end) {
+          const version = buffer.readUInt8(inner + 8);
+          if (version === 1 && inner + 36 <= end) {
+            const timescale = buffer.readUInt32BE(inner + 28);
+            const dur = Number(buffer.readBigUInt64BE(inner + 32));
+            return timescale > 0 ? dur / timescale : null;
+          }
+          const timescale = buffer.readUInt32BE(inner + 20);
+          const dur = buffer.readUInt32BE(inner + 24);
+          return timescale > 0 ? dur / timescale : null;
+        }
+        inner += childSize;
+      }
+      return null;
+    }
+    offset += size;
+  }
+  return null;
+}
 
 const { cloudName, apiKey, apiSecret } = config.cloudinary;
 export const hasCloud = Boolean(cloudName && apiKey && apiSecret);
@@ -136,6 +190,7 @@ function createCloudinaryStreamStorage(kind) {
             callback(null, {
               cloudinaryUrl: result.secure_url,
               cloudinaryPublicId: result.public_id,
+              duration: typeof result.duration === 'number' ? result.duration : null,
               size: total,
             });
           });
@@ -160,6 +215,7 @@ function createCloudinaryStreamStorage(kind) {
             callback(null, {
               cloudinaryUrl: result.secure_url,
               cloudinaryPublicId: result.public_id,
+              duration: typeof result.duration === 'number' ? result.duration : null,
               size: total,
             });
           });
@@ -236,13 +292,45 @@ export function mediaRouter() {
       const file = req.file;
       if (!file) throw new HttpError(422, 'Choose an MP4 or WebM video.');
       if (file.cloudinaryUrl) {
-        return success(res, { url: file.cloudinaryUrl, publicId: file.cloudinaryPublicId }, 201);
+        if (typeof file.duration === 'number' && file.duration > MAX_MOMENT_DURATION) {
+          await cloudinary.uploader
+            .destroy(file.cloudinaryPublicId, { resource_type: 'video' })
+            .catch(() => {});
+          throw new HttpError(422, 'Moments must be 60 seconds or shorter.', 'VIDEO_TOO_LONG');
+        }
+        await UploadedMedia.create({
+          url: file.cloudinaryUrl,
+          publicId: file.cloudinaryPublicId,
+          userId: req.userId,
+          kind: 'video',
+          duration: file.duration ?? null,
+        });
+        return success(
+          res,
+          {
+            url: file.cloudinaryUrl,
+            publicId: file.cloudinaryPublicId,
+            duration: file.duration ?? null,
+          },
+          201,
+        );
       }
       const extension = Object.keys(videoSignatures).find((kind) =>
         videoSignatures[kind](file.buffer),
       );
       if (!extension) throw new HttpError(422, 'Choose an MP4 or WebM video.');
-      success(res, { url: await saveLocal(file.buffer, extension) }, 201);
+      const measuredDuration = extension === 'mp4' ? mp4DurationSeconds(file.buffer) : null;
+      if (typeof measuredDuration === 'number' && measuredDuration > MAX_MOMENT_DURATION) {
+        throw new HttpError(422, 'Moments must be 60 seconds or shorter.', 'VIDEO_TOO_LONG');
+      }
+      const url = await saveLocal(file.buffer, extension);
+      await UploadedMedia.create({
+        url,
+        userId: req.userId,
+        kind: 'video',
+        duration: measuredDuration ?? null,
+      });
+      success(res, { url, duration: measuredDuration ?? null }, 201);
     },
   );
 
