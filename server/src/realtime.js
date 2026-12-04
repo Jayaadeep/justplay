@@ -10,6 +10,56 @@ const joinInput = z.object({ matchId: id, token: z.string().max(64).optional() }
 const matchRoom = (id) => 'match:' + id;
 const userRoom = (id) => 'user:' + id;
 
+function compactMatchSummary(game, delivery) {
+  const inningsList = game.innings || [];
+  return {
+    status: game.status,
+    result: game.result,
+    playerOfMatch: game.playerOfMatch,
+    interval: game.interval,
+    innings: inningsList.map((inn, idx) => {
+      const base = {
+        number: inn.number,
+        battingTeam: inn.battingTeam,
+        runs: inn.runs,
+        wickets: inn.wickets,
+        legalBalls: inn.legalBalls,
+        target: inn.target,
+        extras: inn.extras,
+        isSuperOver: inn.isSuperOver,
+        ended: inn.ended,
+        endReason: inn.endReason,
+      };
+      if (idx !== inningsList.length - 1) return base;
+      const batting = {};
+      for (const pid of [
+        inn.striker,
+        inn.nonStriker,
+        delivery?.batterId,
+        delivery?.dismissedPlayerId,
+      ]) {
+        if (pid && inn.batting?.[pid]) batting[pid] = inn.batting[pid];
+      }
+      const bowling = {};
+      for (const pid of [inn.bowler, delivery?.bowlerId]) {
+        if (pid && inn.bowling?.[pid]) bowling[pid] = inn.bowling[pid];
+      }
+      return {
+        ...base,
+        striker: inn.striker,
+        nonStriker: inn.nonStriker,
+        bowler: inn.bowler,
+        keeper: inn.keeper,
+        needsBatterEnd: inn.needsBatterEnd,
+        needsBowler: inn.needsBowler,
+        batting,
+        bowling,
+        deliveries: (inn.deliveries || []).slice(-12),
+      };
+    }),
+  };
+}
+
 async function revalidateSocket(socket) {
   if (!socket.data.userId) return true;
   if (socket.data.tokenExp && Date.now() / 1000 >= socket.data.tokenExp) {
@@ -89,11 +139,12 @@ export function attachRealtime(server, app) {
         }
 
         const { matchId, token } = joinInput.parse(input);
-        await readMatch(matchId, { userId: socket.data.userId, token });
+        const match = await readMatch(matchId, { userId: socket.data.userId, token });
+        const state = await app.locals.matchState?.(match);
         if (socket.data.matchId) socket.leave(matchRoom(socket.data.matchId));
         socket.data.matchId = matchId;
         await socket.join(matchRoom(matchId));
-        if (typeof reply === 'function') reply({ success: true });
+        if (typeof reply === 'function') reply({ success: true, revision: match.revision, state });
       } catch {
         if (typeof reply === 'function')
           reply({ success: false, error: 'The match isn’t available with this link.' });
@@ -115,9 +166,16 @@ export function attachRealtime(server, app) {
   };
 
   app.locals.broadcast = {
-    match(matchId, { game, revision, delivery, before }) {
+    match(matchId, { game, revision, delivery, entry, before }) {
       const room = io.to(matchRoom(matchId));
-      const payload = { matchId, revision, state: game, updatedAt: new Date().toISOString() };
+      const payload = {
+        matchId,
+        revision,
+        actionType: entry?.action?.type || null,
+        summary: compactMatchSummary(game, delivery),
+        delivery: delivery ?? null,
+        updatedAt: new Date().toISOString(),
+      };
       if (delivery) room.emit('match:ball', { matchId, revision, delivery });
       room.emit('match:update', payload);
       if (

@@ -148,13 +148,13 @@ it('serializes scored deliveries, deduplicates retries, and recomputes edits and
   expect(duplicate.map((result) => result.status).sort()).toEqual([200, 201]);
   const second = { clientEventId: randomUUID(), runsOffBat: 4, inningsNumber: 1 };
   const scored = await visitor
-    .post(path + '/balls')
+    .post(path + '/balls?full=1')
     .send(second)
     .expect(201);
   const a2 = teamA.players[1]._id;
   expect(scored.body.data.game.innings[0].batting[a2].runs).toBe(4);
   const edited = await owner
-    .patch(path + '/balls/' + first.clientEventId)
+    .patch(path + '/balls/' + first.clientEventId + '?full=1')
     .send({ clientEventId: randomUUID(), ball: { runsOffBat: 2 } })
     .expect(200);
   expect(edited.body.data.game.innings[0].batting[teamA.players[0]._id].runs).toBe(6);
@@ -167,7 +167,8 @@ it('serializes scored deliveries, deduplicates retries, and recomputes edits and
     .send({ clientEventId: randomUUID(), targetId: second.clientEventId })
     .expect(200);
   expect(undone.body.data.undone.runsOffBat).toBe(4);
-  expect(undone.body.data.game.innings[0]).toMatchObject({ runs: 2, legalBalls: 1 });
+  expect(undone.body.data.game).toBeUndefined();
+  expect(undone.body.data.snapshot.innings[0]).toMatchObject({ runs: 2, legalBalls: 1 });
   const card = await request(app)
     .get(path + '/scorecard')
     .query({ token: match.shareToken })
@@ -226,7 +227,7 @@ it('guards actions by innings and persists no-result outcomes', async () => {
     .post(path + '/complete')
     .send({ clientEventId: randomUUID(), resultType: 'no-result', reason: 'Rain' })
     .expect(200);
-  expect(matchEnd.body.data.game).toMatchObject({
+  expect(matchEnd.body.data.snapshot).toMatchObject({
     status: 'completed',
     result: { type: 'no-result', reason: 'Rain' },
   });
@@ -309,7 +310,7 @@ it('recomputes public player totals, standings and tournament leaderboard after 
     .post(path + '/end-innings')
     .send({ clientEventId: randomUUID() })
     .expect(200);
-  expect(result.body.data.game.result).toMatchObject({
+  expect(result.body.data.snapshot.result).toMatchObject({
     type: 'runs',
     margin: 3,
     winner: teamA._id,
@@ -381,7 +382,7 @@ it('supports single batting setup, scoring without keeper, and bowler change on 
     .expect(201);
   const out = (
     await owner
-      .post(path + '/balls')
+      .post(path + '/balls?full=1')
       .send({
         clientEventId: randomUUID(),
         dismissalType: 'bowled',
@@ -406,8 +407,8 @@ it('supports single batting setup, scoring without keeper, and bowler change on 
       .send({ clientEventId: randomUUID(), dismissalType: 'bowled' })
       .expect(201)
   ).body.data;
-  expect(done.game).toMatchObject({ status: 'innings-break' });
-  expect(done.game.innings[0]).toMatchObject({ wickets: 2, ended: true, endReason: 'all-out' });
+  expect(done.snapshot).toMatchObject({ status: 'innings-break' });
+  expect(done.snapshot.innings[0]).toMatchObject({ wickets: 2, ended: true, endReason: 'all-out' });
 });
 
 it('creates, views, likes, saves, comments, edits, reports, and deletes Moments', async () => {

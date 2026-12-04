@@ -266,7 +266,12 @@ describe('Phase 2 bug fixes', () => {
       .patch(`${base}/matches/${m._id}/scorers`)
       .send({ userId: p2User._id, action: 'add' })
       .expect(409);
-    const p3Notes = (await p3.get(base + '/notifications').expect(200)).body.data.items;
+    let p3Notes = [];
+    for (let i = 0; i < 15; i += 1) {
+      p3Notes = (await p3.get(base + '/notifications').expect(200)).body.data.items;
+      if (p3Notes.some((n) => n.type === 'match_finish')) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
     expect(p3Notes.some((n) => n.type === 'match_finish' && n.message.includes('abandoned'))).toBe(
       true,
     );

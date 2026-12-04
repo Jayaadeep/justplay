@@ -43,6 +43,7 @@ export default function useScoring(matchId) {
     conflict: null,
   });
   const current = useRef(null);
+  const confirmedRef = useRef(null);
   const pending = useRef([]);
   const inFlight = useRef(false);
   const retryCount = useRef(0);
@@ -67,18 +68,50 @@ export default function useScoring(matchId) {
     inFlight.current = true;
     while (pending.current.length && navigator.onLine) {
       try {
-        const confirmed = await sendScore(path, pending.current[0]);
+        const operation = pending.current[0];
+        const ack = await sendScore(path, operation);
         pending.current.shift();
         retryCount.current = 0;
         await saveQueue(matchId, pending.current);
-        let data = confirmed;
+
+        let base = confirmedRef.current;
+        if (ack.game && ack.history) {
+          base = ack;
+        } else if (ack.duplicate) {
+          const alreadyKnown = base?.history?.some((e) => e.id === operation.clientEventId);
+          base = alreadyKnown
+            ? { ...base, revision: Math.max(base.revision ?? 0, ack.revision ?? 0) }
+            : await api(path + '/score');
+        } else if (base && ack.entry && ack.revision === (base.revision ?? 0) + 1) {
+          try {
+            const next = projectOperation(base.game, base.history, {
+              clientEventId: ack.entry.id,
+              inningsNumber: ack.entry.inningsNumber,
+              action: ack.entry.action,
+            });
+            base = {
+              ...base,
+              game: next.game,
+              history: [...base.history, next.entry],
+              revision: ack.revision,
+            };
+          } catch {
+            base = await api(path + '/score');
+          }
+        } else {
+          base = await api(path + '/score');
+        }
+        confirmedRef.current = base;
+
+        let data = base;
         try {
-          data = projectPending(confirmed, pending.current);
+          data = projectPending(base, pending.current);
         } catch (err) {
+          current.current = base;
           if (alive.current)
             setState((old) => ({
               ...old,
-              data: confirmed,
+              data: base,
               pending: pending.current.length,
               conflict: { message: errorText(err) },
             }));
@@ -121,6 +154,7 @@ export default function useScoring(matchId) {
         pending.current = stored.filter((item) => !known.has(item.clientEventId));
         await saveQueue(matchId, pending.current);
       }
+      confirmedRef.current = serverData;
       let data = serverData;
       let conflict = null;
       if (pending.current.length) {

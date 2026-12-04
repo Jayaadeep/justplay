@@ -5,6 +5,7 @@ import {
   forbidden,
   HttpError,
   id,
+  indexedSearchIds,
   notFound,
   owned,
   paging,
@@ -35,6 +36,7 @@ const tournamentSchema = new Schema(
 tournamentSchema.index({ name: 1, _id: 1 });
 tournamentSchema.index({ teams: 1 });
 tournamentSchema.index({ city: 1 });
+tournamentSchema.index({ name: 'text', city: 'text' });
 export const Tournament = model('Tournament', tournamentSchema);
 
 const input = z.object({
@@ -180,7 +182,10 @@ export function tournamentsRouter() {
       .parse(req.query);
     if (mine && !req.userId) return success(res, []);
     const filter = mine ? { createdBy: req.userId } : {};
-    if (q) filter.name = new RegExp(regexLiteral(q), 'i');
+    if (q) {
+      const matchedIds = await indexedSearchIds(Tournament, ['name', 'city'], q, filter);
+      filter._id = { $in: matchedIds };
+    }
 
     const userCity =
       city ||

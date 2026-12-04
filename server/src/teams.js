@@ -8,10 +8,10 @@ import {
   forbidden,
   id,
   imageUrl,
+  indexedSearchIds,
   notFound,
   owned,
   paging,
-  regexLiteral,
   success,
   text,
   transact,
@@ -116,12 +116,17 @@ export function teamsRouter({ limiters } = {}) {
       .parse(req.query);
     if (mine === 'true' && !req.userId) return success(res, []);
     const filters = [];
-    if (q) {
-      const pattern = new RegExp(regexLiteral(q), 'i');
-      filters.push({ $or: [{ name: pattern }, { shortName: pattern }, { city: pattern }] });
-    }
     if (mine === 'true')
       filters.push({ $or: [{ createdBy: req.userId }, { 'players.userId': req.userId }] });
+    if (q) {
+      const matchedIds = await indexedSearchIds(
+        Team,
+        ['name', 'shortName', 'city'],
+        q,
+        filters.length ? { $and: filters } : {},
+      );
+      filters.push({ _id: { $in: matchedIds } });
+    }
     const teams = await Team.find(filters.length ? { $and: filters } : {})
       .select(teamIdentity + ' players')
       .sort({ name: 1, _id: 1 })

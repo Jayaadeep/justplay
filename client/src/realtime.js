@@ -26,6 +26,56 @@ export function liveSocket() {
   });
 }
 
+export function mergeMatchPatch(baseState, patch) {
+  if (!patch) return baseState;
+  if (patch.state) return patch.state;
+  if (!patch.summary) return baseState;
+  const summary = patch.summary;
+  const prevInnings = baseState?.innings || [];
+  const nextInnings = (summary.innings || []).map((inn, idx) => {
+    const existing = prevInnings[idx];
+    if (!existing) return inn;
+    const mergedBatting = inn.batting
+      ? { ...(existing.batting || {}), ...inn.batting }
+      : existing.batting;
+    const mergedBowling = inn.bowling
+      ? { ...(existing.bowling || {}), ...inn.bowling }
+      : existing.bowling;
+    let mergedDeliveries = existing.deliveries;
+    if (Array.isArray(inn.deliveries)) {
+      if (
+        patch.delivery &&
+        existing.deliveries?.length &&
+        patch.actionType !== 'edit' &&
+        patch.actionType !== 'undo'
+      ) {
+        const seen = new Set(existing.deliveries.map((d) => d.id));
+        mergedDeliveries = seen.has(patch.delivery.id)
+          ? existing.deliveries
+          : [...existing.deliveries, patch.delivery];
+      } else {
+        mergedDeliveries =
+          existing.deliveries?.length > inn.deliveries.length &&
+          !['edit', 'undo'].includes(patch.actionType)
+            ? existing.deliveries
+            : inn.deliveries;
+      }
+    }
+    return {
+      ...existing,
+      ...inn,
+      ...(mergedBatting ? { batting: mergedBatting } : {}),
+      ...(mergedBowling ? { bowling: mergedBowling } : {}),
+      ...(mergedDeliveries ? { deliveries: mergedDeliveries } : {}),
+    };
+  });
+  return {
+    ...(baseState || {}),
+    ...summary,
+    innings: nextInnings,
+  };
+}
+
 export function useMatchStream(matchId, token, onUpdate, onFallback) {
   const [connected, setConnected] = useState(false);
   const [disconnected, setDisconnected] = useState(false);
@@ -50,11 +100,24 @@ export function useMatchStream(matchId, token, onUpdate, onFallback) {
         const joined = !error && response?.success;
         setConnected(Boolean(joined));
         setDisconnected(!joined);
-        if (joined) latest.current.onFallback();
+        if (joined) {
+          if (response.state) {
+            latest.current.onUpdate({
+              matchId,
+              revision: response.revision ?? 0,
+              state: response.state,
+            });
+          } else {
+            latest.current.onFallback();
+          }
+        }
       });
     });
     socket.on('match:update', (patch) => {
-      if (patch.matchId === matchId) latest.current.onUpdate(patch);
+      if (patch.matchId === matchId) {
+        latest.current.onUpdate(patch);
+        if (['edit', 'undo'].includes(patch.actionType)) latest.current.onFallback();
+      }
     });
     socket.on('auth:expired', handleAuthDrop);
     socket.on('disconnect', (reason) => {

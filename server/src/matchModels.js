@@ -19,6 +19,8 @@ const teamSchema = new Schema(
 );
 teamSchema.index({ 'players.userId': 1 });
 teamSchema.index({ name: 1, _id: 1 });
+teamSchema.index({ shortName: 1 });
+teamSchema.index({ name: 'text', shortName: 'text', city: 'text' });
 export const Team = model('Team', teamSchema);
 
 const lineupPlayer = new Schema(
@@ -88,6 +90,9 @@ matchSchema.index({ teamA: 1, scheduledAt: -1 });
 matchSchema.index({ teamB: 1, scheduledAt: -1 });
 matchSchema.index({ 'lineup.teamA.userId': 1 });
 matchSchema.index({ 'lineup.teamB.userId': 1 });
+matchSchema.index({ title: 1 });
+matchSchema.index({ venue: 1 });
+matchSchema.index({ title: 'text', venue: 'text', city: 'text' });
 export const Match = model('Match', matchSchema);
 
 const matchWatchSchema = new Schema(

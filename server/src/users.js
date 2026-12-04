@@ -20,10 +20,10 @@ import {
   HttpError,
   id,
   imageUrl,
+  indexedSearchIds,
   notFound,
   owned,
   paging,
-  regexLiteral,
   success,
   text,
   transact,
@@ -322,16 +322,18 @@ export function usersRouter({ limiters } = {}) {
 
   router.get('/search', l.search || noop, async (req, res) => {
     const { q, skip, limit } = z.object({ q: text(80, 1), ...paging }).parse(req.query);
-    const search = new RegExp(regexLiteral(q.replace(/^@/, '')), 'i');
-    const users = await User.find({
+    const clean = q.replace(/^@/, '').trim();
+    const matchedIds = await indexedSearchIds(User, ['name', 'username', 'city'], clean, {
       deletedAt: null,
-      $or: [{ name: search }, { username: search }, { city: search }],
-    })
-      .select(publicFields)
-      .sort({ name: 1, _id: 1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
+    });
+    const users = matchedIds.length
+      ? await User.find({ _id: { $in: matchedIds }, deletedAt: null })
+          .select(publicFields)
+          .sort({ name: 1, _id: 1 })
+          .skip(skip)
+          .limit(limit)
+          .lean()
+      : [];
     success(res, users);
   });
   router.get(['/profile/:id', '/:id'], async (req, res) => {

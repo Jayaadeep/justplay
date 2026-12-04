@@ -34,6 +34,8 @@ const userSchema = new Schema(
   },
   timestamps,
 );
+userSchema.index({ name: 'text', username: 'text', city: 'text' });
+userSchema.index({ name: 1 });
 
 export const User = model('User', userSchema);
 

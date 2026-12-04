@@ -33,7 +33,15 @@ import { Match, MatchRequest, MatchWatch, Team } from './matchModels.js';
 import { User } from './models.js';
 import { claimsRouter, joinRouter, requestsRouter } from './requests.js';
 import { publicFields, usersRouter } from './users.js';
-import { errorHandler, HttpError, notFound, regexLiteral, success, text } from './http.js';
+import {
+  errorHandler,
+  HttpError,
+  indexedSearchIds,
+  notFound,
+  regexLiteral,
+  success,
+  text,
+} from './http.js';
 
 export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !== 'test' } = {}) {
   const app = express();
@@ -133,31 +141,39 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
 
   api.get('/search', limiters.search, async (req, res) => {
     const q = text(80, 2).parse(req.query.q || '');
-    const pattern = new RegExp(regexLiteral(q), 'i');
+    const cleanUserQ = q.replace(/^@/, '').trim();
     const cleanCode = q.replace(/\s+/g, '').toUpperCase();
     const isCode = /^[A-HJ-NP-Z2-9]{6}$/.test(cleanCode);
     const visibility = req.userId
       ? { $or: [{ visibility: 'public' }, { scorers: req.userId }] }
       : { visibility: 'public' };
 
-    const [codeMatch, teams, players, tournaments] = await Promise.all([
+    const [codeMatch, teamIds, playerIds, tournamentIds] = await Promise.all([
       isCode
         ? withTeams(Match.findOne({ ...visibility, code: cleanCode }))
             .select(shortMatch)
             .lean()
         : Promise.resolve(null),
-      Team.find({ $or: [{ name: pattern }, { shortName: pattern }, { city: pattern }] })
-        .select('name shortName city')
-        .limit(5)
-        .lean(),
-      User.find({
-        deletedAt: null,
-        $or: [{ name: pattern }, { username: pattern }, { city: pattern }],
-      })
-        .select(publicFields)
-        .limit(5)
-        .lean(),
-      Tournament.find({ name: pattern }).select('name format city').limit(4).lean(),
+      indexedSearchIds(Team, ['name', 'shortName', 'city'], q, {}, 5),
+      indexedSearchIds(User, ['name', 'username', 'city'], cleanUserQ, { deletedAt: null }, 5),
+      indexedSearchIds(Tournament, ['name', 'city'], q, {}, 4),
+    ]);
+    const [teams, players, tournaments] = await Promise.all([
+      teamIds.length
+        ? Team.find({ _id: { $in: teamIds.slice(0, 5) } })
+            .select('name shortName city')
+            .lean()
+        : Promise.resolve([]),
+      playerIds.length
+        ? User.find({ _id: { $in: playerIds.slice(0, 5) }, deletedAt: null })
+            .select(publicFields)
+            .lean()
+        : Promise.resolve([]),
+      tournamentIds.length
+        ? Tournament.find({ _id: { $in: tournamentIds.slice(0, 4) } })
+            .select('name format city')
+            .lean()
+        : Promise.resolve([]),
     ]);
     success(res, { codeMatch, teams, players, tournaments });
   });

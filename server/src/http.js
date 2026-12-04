@@ -135,6 +135,36 @@ export function regexLiteral(input) {
   return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+export async function indexedSearchIds(Model, fields, query, baseFilter = {}, limit = 0) {
+  const clean = String(query || '').trim();
+  if (!clean) return [];
+  const prefix = new RegExp('^' + regexLiteral(clean), 'i');
+  const words = clean.match(/[a-z0-9]+/gi)?.join(' ') || '';
+  const tasks = [
+    Model.find({ ...baseFilter, $or: fields.map((field) => ({ [field]: prefix })) })
+      .select('_id')
+      .limit(limit || 0)
+      .lean(),
+  ];
+  if (words) {
+    tasks.push(
+      Model.find({ ...baseFilter, $text: { $search: words } })
+        .select('_id')
+        .limit(limit || 0)
+        .lean(),
+    );
+  }
+  const results = await Promise.all(tasks);
+  const seen = new Map();
+  for (const list of results) {
+    for (const row of list) {
+      const k = String(row._id);
+      if (!seen.has(k)) seen.set(k, row._id);
+    }
+  }
+  return [...seen.values()];
+}
+
 export async function transact(callback) {
   return mongoose.connection.transaction(callback);
 }

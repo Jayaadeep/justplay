@@ -8,6 +8,7 @@ import {
   forbidden,
   HttpError,
   id,
+  indexedSearchIds,
   notFound,
   owned,
   paging,
@@ -388,20 +389,17 @@ export function matchesRouter({ limiters } = {}) {
           filters.push({ city: new RegExp('^' + regexLiteral(targetCity) + '$', 'i') });
       }
       if (q) {
-        const pattern = new RegExp(regexLiteral(q), 'i');
         const upper = q.trim().toUpperCase();
-        const teams = await Team.find({ $or: [{ name: pattern }, { shortName: pattern }] })
-          .select('_id')
-          .limit(100)
-          .lean();
-        const inTeams = { $in: teams.map((entry) => entry._id) };
+        const [teamIds, matchIds] = await Promise.all([
+          indexedSearchIds(Team, ['name', 'shortName', 'city'], q),
+          indexedSearchIds(Match, ['title', 'venue', 'city'], q, visibility),
+        ]);
         filters.push({
           $or: [
-            { title: pattern },
-            { venue: pattern },
+            { _id: { $in: matchIds } },
             { code: upper },
-            { teamA: inTeams },
-            { teamB: inTeams },
+            { teamA: { $in: teamIds } },
+            { teamB: { $in: teamIds } },
           ],
         });
       }

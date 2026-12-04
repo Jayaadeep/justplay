@@ -13,7 +13,7 @@ import {
 } from '../components/home/SidebarWidgets';
 import { Brand } from '../components/ui';
 import { useResource } from '../hooks';
-import { useMatchStream } from '../realtime';
+import { mergeMatchPatch, useMatchStream } from '../realtime';
 import { useAuth, useUI } from '../store';
 import './home.css';
 
@@ -76,7 +76,25 @@ export default function Home() {
     featuredMode === 'live' ? featuredId : null,
     undefined,
     (patch) => {
-      setLivePatch((current) => (!current || patch.revision > current.revision ? patch : current));
+      setLivePatch((current) => {
+        if (!current || patch.matchId !== current.matchId) {
+          const baseState =
+            featuredDetail.data?._id === patch.matchId ? featuredDetail.data.state : null;
+          return {
+            matchId: patch.matchId,
+            revision: patch.revision,
+            state: mergeMatchPatch(baseState, patch),
+            updatedAt: patch.updatedAt,
+          };
+        }
+        if (patch.revision <= current.revision) return current;
+        return {
+          matchId: patch.matchId,
+          revision: patch.revision,
+          state: mergeMatchPatch(current.state, patch),
+          updatedAt: patch.updatedAt || current.updatedAt,
+        };
+      });
     },
     reloadFeatured,
   );

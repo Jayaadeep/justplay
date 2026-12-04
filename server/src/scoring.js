@@ -22,8 +22,11 @@ import {
   uuid,
 } from './http.js';
 import { BallEvent, Match, MatchWatch } from './matchModels.js';
+import { User } from './models.js';
+import { Notification } from './notifications.js';
 import { refreshMatchStats } from './stats.js';
 import { canScore, readMatch } from './matches.js';
+import { publicFields } from './users.js';
 
 const ballInputs = z.object({
   runsOffBat: z.number().int().min(0).max(6).optional(),
@@ -108,7 +111,46 @@ export async function matchHistory(matchId, session) {
   }));
 }
 
+const GAME_CACHE_MAX = 100;
+const gameCache = new Map();
+
+function getCachedGame(key) {
+  if (!gameCache.has(key)) return null;
+  const cached = gameCache.get(key);
+  gameCache.delete(key);
+  gameCache.set(key, cached);
+  return cached;
+}
+
+function setCachedGame(key, value) {
+  if (gameCache.has(key)) gameCache.delete(key);
+  gameCache.set(key, value);
+  if (gameCache.size > GAME_CACHE_MAX) {
+    const oldest = gameCache.keys().next().value;
+    gameCache.delete(oldest);
+  }
+}
+
+export function invalidateGameCache(matchId) {
+  const prefix = String(matchId) + ':';
+  for (const key of gameCache.keys()) {
+    if (key.startsWith(prefix)) gameCache.delete(key);
+  }
+}
+
+export function clearGameCache() {
+  gameCache.clear();
+}
+
 export async function loadGame(match, session) {
+  if (!session && match?._id != null && match.revision != null) {
+    const key = `${String(match._id)}:${match.revision}`;
+    const hit = getCachedGame(key);
+    if (hit) return hit;
+    const computed = replayGame(gameDefinition(match), await matchHistory(match._id));
+    setCachedGame(key, computed);
+    return computed;
+  }
   return replayGame(gameDefinition(match), await matchHistory(match._id, session));
 }
 
@@ -206,6 +248,7 @@ export async function writeScoring(matchId, userId, operation) {
       return {
         game,
         history: [...history, entry],
+        entry,
         revision: sequence,
         undone,
         delivery,
@@ -291,88 +334,98 @@ export function scoringRouter() {
 
 async function notifyFollowersOnEvent(app, matchId, actorId, result) {
   const { game, delivery, before } = result;
-  const followers = await MatchWatch.find({ matchId }).distinct('userId');
-  if (!followers.length) return;
-  const match = await Match.findById(matchId)
-    .select('title teamA teamB')
-    .populate('teamA teamB', 'shortName name')
-    .lean();
-  if (!match) return;
-  const title = match.title || `${match.teamA?.shortName} vs ${match.teamB?.shortName}`;
+  const link = '/match/' + matchId;
+  const pendingEvents = [];
 
   if (before === 'upcoming' && game.status === 'live') {
-    await Promise.all(
-      followers.map((uid) =>
-        app.locals.notify?.(uid, actorId, 'match_start', {
-          matchId,
-          message: `${title} is now live`,
-          link: '/match/' + matchId,
-        }),
-      ),
-    );
+    pendingEvents.push({ type: 'match_start', buildMessage: (title) => `${title} is now live` });
   }
   if (delivery?.isWicket) {
-    await Promise.all(
-      followers.map((uid) =>
-        app.locals.notify?.(uid, actorId, 'match_wicket', {
-          matchId,
-          message: `Wicket! ${delivery.commentary || title}`,
-          link: '/match/' + matchId,
-        }),
-      ),
-    );
+    pendingEvents.push({
+      type: 'match_wicket',
+      buildMessage: (title) => `Wicket! ${delivery.commentary || title}`,
+    });
     const inn = game.innings?.at(-1);
     const bowlerWickets = inn?.bowling?.[delivery.bowlerId]?.wickets || 0;
     if (bowlerWickets === 5) {
-      await Promise.all(
-        followers.map((uid) =>
-          app.locals.notify?.(uid, actorId, 'match_milestone', {
-            matchId,
-            message: `5-wicket haul! ${title}`,
-            link: '/match/' + matchId,
-          }),
-        ),
-      );
+      pendingEvents.push({
+        type: 'match_milestone',
+        buildMessage: (title) => `5-wicket haul! ${title}`,
+      });
     }
   } else if (delivery) {
     const inn = game.innings?.at(-1);
     const batterRuns = inn?.batting?.[delivery.batterId]?.runs || 0;
     const prevRuns = batterRuns - (delivery.runsOffBat || 0);
-    const milestoneMsg =
+    const milestoneLabel =
       prevRuns < 100 && batterRuns >= 100
-        ? `Century! ${title}`
+        ? 'Century!'
         : prevRuns < 50 && batterRuns >= 50
-          ? `Half-century! ${title}`
+          ? 'Half-century!'
           : '';
-    if (milestoneMsg) {
-      await Promise.all(
-        followers.map((uid) =>
-          app.locals.notify?.(uid, actorId, 'match_milestone', {
-            matchId,
-            message: milestoneMsg,
-            link: '/match/' + matchId,
-          }),
-        ),
-      );
+    if (milestoneLabel) {
+      pendingEvents.push({
+        type: 'match_milestone',
+        buildMessage: (title) => `${milestoneLabel} ${title}`,
+      });
     }
   }
   if (
     !['completed', 'abandoned'].includes(before) &&
     ['completed', 'abandoned'].includes(game.status)
   ) {
-    const endMsg =
-      game.status === 'abandoned'
-        ? `${title} was abandoned`
-        : `${title} finished — view final scorecard`;
-    await Promise.all(
-      followers.map((uid) =>
-        app.locals.notify?.(uid, actorId, 'match_finish', {
-          matchId,
-          message: endMsg,
-          link: '/match/' + matchId,
-        }),
-      ),
-    );
+    pendingEvents.push({
+      type: 'match_finish',
+      buildMessage: (title) =>
+        game.status === 'abandoned'
+          ? `${title} was abandoned`
+          : `${title} finished — view final scorecard`,
+    });
+  }
+
+  if (!pendingEvents.length) return;
+
+  const rawFollowers = await MatchWatch.find({ matchId }).distinct('userId');
+  const recipients = rawFollowers.filter((uid) => !owned(uid, actorId));
+  if (!recipients.length) return;
+
+  const [match, enabledUsers, actorDoc] = await Promise.all([
+    Match.findById(matchId)
+      .select('title teamA teamB')
+      .populate('teamA teamB', 'shortName name')
+      .lean(),
+    User.find({
+      _id: { $in: recipients },
+      deletedAt: null,
+      'preferences.notifications': { $ne: false },
+    })
+      .select('_id')
+      .lean(),
+    User.findById(actorId).select(publicFields).lean(),
+  ]);
+  if (!match || !enabledUsers.length) return;
+
+  const title = match.title || `${match.teamA?.shortName} vs ${match.teamB?.shortName}`;
+  const docs = [];
+  for (const recipient of enabledUsers) {
+    for (const event of pendingEvents) {
+      docs.push({
+        userId: recipient._id,
+        actorId,
+        type: event.type,
+        matchId,
+        message: event.buildMessage(title),
+        link,
+      });
+    }
+  }
+  if (!docs.length) return;
+
+  const inserted = await Notification.insertMany(docs, { ordered: false });
+  if (app.locals.broadcast?.notify) {
+    for (const doc of inserted) {
+      app.locals.broadcast.notify(String(doc.userId), { ...doc.toObject(), actorId: actorDoc });
+    }
   }
 }
 
@@ -381,14 +434,28 @@ async function commit(req, res, action, code = 200) {
   const input = envelope.parse(req.body);
   const result = await writeScoring(matchId, req.userId, { ...input, action });
   if (!result.duplicate) {
+    invalidateGameCache(matchId);
     req.app.locals.broadcast?.match(matchId, result);
-    const changes = [
-      notifyFollowersOnEvent(req.app, matchId, req.userId, result, action),
-      req.app.locals.matchChanged?.(matchId, result, action),
-    ];
-    for (const outcome of await Promise.allSettled(changes)) {
-      if (outcome.status === 'rejected') console.error('Match follow-up failed:', outcome.reason);
-    }
+    void notifyFollowersOnEvent(req.app, matchId, req.userId, result).catch((err) =>
+      console.error('Follower notification failed:', err),
+    );
+    Promise.resolve(req.app.locals.matchChanged?.(matchId, result, action)).catch((err) =>
+      console.error('Match follow-up failed:', err),
+    );
   }
-  success(res, result, result.duplicate ? 200 : code);
+  const full = req.query.full === '1';
+  const payload = full
+    ? result
+    : result.duplicate
+      ? { revision: result.revision, duplicate: true, before: result.before }
+      : {
+          revision: result.revision,
+          duplicate: false,
+          before: result.before,
+          entry: result.entry,
+          delivery: result.delivery ?? null,
+          undone: result.undone ?? null,
+          snapshot: scoringSnapshot(result.game),
+        };
+  success(res, payload, result.duplicate ? 200 : code);
 }

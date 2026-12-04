@@ -47,7 +47,7 @@ import {
   Tabs,
 } from '../components/ui';
 import { useResource } from '../hooks';
-import { useMatchStream } from '../realtime';
+import { mergeMatchPatch, useMatchStream } from '../realtime';
 import { whatsappUrl } from '../share';
 import { notify, notifyError, useAuth } from '../store';
 import './score.css';
@@ -84,7 +84,14 @@ function Viewer({ id }) {
     match ? id : null,
     token,
     (patch) => {
-      setUpdates((known) => (!known || patch.revision > known.revision ? patch : known));
+      setUpdates((known) => {
+        if (known && patch.revision <= known.revision) return known;
+        const baseState = known?.state || match?.state;
+        return {
+          ...patch,
+          state: mergeMatchPatch(baseState, patch),
+        };
+      });
       setNow(Date.now());
     },
     resource.reload,

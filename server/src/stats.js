@@ -347,7 +347,7 @@ async function runLeaderboardQuery({
       ? { value: -1, economy: 1, runsConceded: 1, firstDate: 1, _id: 1 }
       : { value: -1, strikeRate: -1, innings: 1, firstDate: 1, _id: 1 };
 
-  const aggregated = await MatchPlayerStats.aggregate([
+  const groupStages = [
     { $match: filter },
     {
       $group: {
@@ -392,7 +392,9 @@ async function runLeaderboardQuery({
         },
       },
     },
-    { $sort: sortStage },
+  ];
+
+  const activeUserStages = [
     {
       $lookup: {
         from: 'users',
@@ -415,9 +417,29 @@ async function runLeaderboardQuery({
         $or: [{ isGuest: true }, { userObj: { $ne: null } }],
       },
     },
+  ];
+
+  const [pageRows, myUser, myAgg] = await Promise.all([
+    MatchPlayerStats.aggregate([
+      ...groupStages,
+      { $sort: sortStage },
+      ...activeUserStages,
+      { $skip: skip },
+      { $limit: limit + 1 },
+    ]),
+    userId
+      ? User.findOne({ _id: userId, deletedAt: null }).select('name username avatarUrl city').lean()
+      : Promise.resolve(null),
+    userId
+      ? MatchPlayerStats.aggregate([
+          { $match: { ...filter, userId: new mongoose.Types.ObjectId(userId) } },
+          ...groupStages.slice(1),
+        ])
+      : Promise.resolve([]),
   ]);
 
-  const formatted = aggregated.slice(skip, skip + limit).map((row, idx) => ({
+  const rows = pageRows.slice(0, limit);
+  const formatted = rows.map((row, idx) => ({
     _id: row.userObj?._id || row._id,
     rank: skip + idx + 1,
     value: row.value,
@@ -435,17 +457,77 @@ async function runLeaderboardQuery({
   }));
 
   let me = null;
-  if (userId) {
-    const uidStr = 'u:' + String(userId);
-    const idx = aggregated.findIndex((row) => row._id === uidStr);
-    const myUser = await User.findOne({ _id: userId, deletedAt: null })
-      .select('name username avatarUrl city')
-      .lean();
-    if (myUser) {
+  if (myUser) {
+    const myRow = myAgg[0];
+    if (!myRow) {
+      me = { rank: null, value: 0, matches: 0, user: myUser };
+    } else {
+      const uidStr = 'u:' + String(userId);
+      const pageIdx = rows.findIndex((row) => row._id === uidStr);
+      let rank = pageIdx >= 0 ? skip + pageIdx + 1 : null;
+      if (rank === null) {
+        const aheadFilter =
+          field === 'wickets'
+            ? {
+                $or: [
+                  { value: { $gt: myRow.value } },
+                  { value: myRow.value, economy: { $lt: myRow.economy } },
+                  {
+                    value: myRow.value,
+                    economy: myRow.economy,
+                    runsConceded: { $lt: myRow.runsConceded },
+                  },
+                  {
+                    value: myRow.value,
+                    economy: myRow.economy,
+                    runsConceded: myRow.runsConceded,
+                    firstDate: { $lt: myRow.firstDate },
+                  },
+                  {
+                    value: myRow.value,
+                    economy: myRow.economy,
+                    runsConceded: myRow.runsConceded,
+                    firstDate: myRow.firstDate,
+                    _id: { $lt: myRow._id },
+                  },
+                ],
+              }
+            : {
+                $or: [
+                  { value: { $gt: myRow.value } },
+                  { value: myRow.value, strikeRate: { $gt: myRow.strikeRate } },
+                  {
+                    value: myRow.value,
+                    strikeRate: myRow.strikeRate,
+                    innings: { $lt: myRow.innings },
+                  },
+                  {
+                    value: myRow.value,
+                    strikeRate: myRow.strikeRate,
+                    innings: myRow.innings,
+                    firstDate: { $lt: myRow.firstDate },
+                  },
+                  {
+                    value: myRow.value,
+                    strikeRate: myRow.strikeRate,
+                    innings: myRow.innings,
+                    firstDate: myRow.firstDate,
+                    _id: { $lt: myRow._id },
+                  },
+                ],
+              };
+        const ahead = await MatchPlayerStats.aggregate([
+          ...groupStages,
+          { $match: aheadFilter },
+          ...activeUserStages,
+          { $count: 'count' },
+        ]);
+        rank = (ahead[0]?.count || 0) + 1;
+      }
       me = {
-        rank: idx >= 0 ? idx + 1 : null,
-        value: idx >= 0 ? aggregated[idx].value : 0,
-        matches: idx >= 0 ? aggregated[idx].matches : 0,
+        rank,
+        value: myRow.value,
+        matches: myRow.matches,
         user: myUser,
       };
     }
@@ -453,7 +535,7 @@ async function runLeaderboardQuery({
 
   return {
     items: formatted,
-    hasMore: aggregated.length > skip + limit,
+    hasMore: pageRows.length > limit,
     me,
     actualPeriod: period,
   };
