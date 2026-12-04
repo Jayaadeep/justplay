@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { whatsappUrl } from '../../client/src/utils/share.js';
 import { createApp } from '../src/app.js';
 import { localReplicaSet } from '../src/config/database.js';
+import { parseCloudinaryUrl } from '../src/config/env.js';
 import {
   BallEvent,
   Follow,
@@ -606,5 +607,22 @@ describe('Phase 2 bug fixes', () => {
 
     const remainingReports = (await owner.get(`${base}/admin/reports`).expect(200)).body.data;
     expect(remainingReports.some((r) => String(r.moment._id) === moment._id)).toBe(false);
+  });
+
+  it('parses CLOUDINARY_URL fallback credentials and exposes database/media status on /health', async () => {
+    expect(parseCloudinaryUrl('cloudinary://123456:sec%2Bret@my_cloud')).toEqual({
+      cloudName: 'my_cloud',
+      apiKey: '123456',
+      apiSecret: 'sec+ret',
+    });
+    expect(parseCloudinaryUrl('https://invalid.example.com')).toEqual({});
+    expect(parseCloudinaryUrl('')).toEqual({});
+
+    const health = (await request(app).get(`${base}/health`).expect(200)).body.data;
+    expect(health).toEqual({
+      status: 'ready',
+      database: 'connected',
+      media: 'local',
+    });
   });
 });

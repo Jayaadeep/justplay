@@ -1,4 +1,7 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
+import { isProduction } from '../config/env.js';
+import { hasCloud } from '../services/media.service.js';
 import { notFound, success } from '../utils/httpError.js';
 import { adminRouter } from './admin.routes.js';
 import { authRouter } from './auth.routes.js';
@@ -18,7 +21,18 @@ import { usersRouter } from './users.routes.js';
 export function apiRouter({ mailer, limiters }) {
   const api = Router();
   api.use(limiters.globalApi);
-  api.get('/health', (_req, res) => success(res, { status: 'ready' }));
+  api.get('/health', (_req, res) => {
+    const dbConnected = mongoose.connection.readyState === 1;
+    const payload = {
+      status: dbConnected || !isProduction ? 'ready' : 'degraded',
+      database: dbConnected ? 'connected' : 'disconnected',
+      media: hasCloud ? 'cloudinary' : 'local',
+    };
+    if (isProduction && !dbConnected) {
+      return res.status(503).json({ success: false, data: payload, error: null });
+    }
+    return success(res, payload);
+  });
   api.use('/auth', authRouter({ mailer, limiters }));
   api.use('/users', usersRouter({ limiters }));
   api.use('/media', mediaRouter());

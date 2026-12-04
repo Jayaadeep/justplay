@@ -20,8 +20,8 @@ Just Play uses MongoDB transactions for live ball-by-ball scoring, match creatio
 In production, Moment video uploads and user/team avatars use Cloudinary rather than local disk.
 
 1. Create an account in [Cloudinary](https://cloudinary.com/).
-2. From the **Programmable Media Dashboard**, note your **Cloud Name**, **API Key**, and **API Secret**.
-3. Go to **Settings → Upload → Upload presets**, add an upload preset (e.g., `justplay_moments`), and copy its name for `CLOUDINARY_UPLOAD_PRESET`.
+2. Go to **Settings → API Keys** (or the **Programmable Media Dashboard**) and copy your **Cloud Name**, **API Key**, and **API Secret** (or copy the single **API Environment variable** `cloudinary://...` string as `CLOUDINARY_URL`).
+3. _(Optional)_ If you want a custom upload preset applied to uploaded assets, create one under **Settings → Upload → Upload presets** and set `CLOUDINARY_UPLOAD_PRESET`. Server uploads are already signed with your API key/secret, so a preset is not required.
 
 ---
 
@@ -37,7 +37,8 @@ Configure these environment variables on your host before booting in production 
 - `CLOUDINARY_CLOUD_NAME`: Cloudinary cloud name identifying your media storage account.
 - `CLOUDINARY_API_KEY`: Cloudinary API key used by the server to upload, inspect, and clean up Moment videos and avatars.
 - `CLOUDINARY_API_SECRET`: Cloudinary API secret used to authenticate signed server media requests and cleanups.
-- `CLOUDINARY_UPLOAD_PRESET`: Name of your Cloudinary upload preset applied to uploaded media assets.
+- `CLOUDINARY_URL`: Alternative single `cloudinary://<api_key>:<api_secret>@<cloud_name>` connection string (used as fallback if the 3 individual Cloudinary variables above are not set).
+- `CLOUDINARY_UPLOAD_PRESET`: Optional name of a Cloudinary upload preset applied to uploaded media assets.
 - `RESEND_API_KEY`: API key for [Resend](https://resend.com/) used to send password reset and recovery-email verification emails.
 - `MAIL_FROM`: Verified sender header for outgoing transactional emails (for example, `Just Play <no-reply@yourdomain.com>`).
 - `LEADERBOARD_MIN_OVERS`: Minimum scheduled overs per innings required for a completed match to count toward global leaderboards (defaults to `5`).

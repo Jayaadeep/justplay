@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { requireAuth } from '../middleware/auth.middleware.js';
+import { isProduction } from '../config/env.js';
 import { UploadedMedia } from '../models/moment.model.js';
 import {
   cloudinary,
@@ -29,11 +30,21 @@ export function mediaRouter() {
     limits: { fileSize: MAX_VIDEO_BYTES, files: 1, fields: 0 },
   });
 
+  const requireMediaStorage = (_req, _res, next) => {
+    if (isProduction && !hasCloud) {
+      return next(
+        new HttpError(503, 'Media uploads require Cloudinary configuration in production.'),
+      );
+    }
+    return next();
+  };
+
   router.post(
     '/image',
     uploadLimit,
     limitConcurrency,
     requireAuth,
+    requireMediaStorage,
     imageUpload.single('image'),
     async (req, res) => {
       const file = req.file;
@@ -52,6 +63,7 @@ export function mediaRouter() {
     uploadLimit,
     limitConcurrency,
     requireAuth,
+    requireMediaStorage,
     videoUpload.single('video'),
     async (req, res) => {
       const file = req.file;

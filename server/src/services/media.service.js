@@ -139,6 +139,9 @@ export function createCloudinaryStreamStorage(kind) {
             { width: 640, height: 640, crop: 'limit', quality: 'auto', fetch_format: 'auto' },
           ],
         };
+  if (config.cloudinary.preset) {
+    options.upload_preset = config.cloudinary.preset;
+  }
 
   return {
     _handleFile(_req, file, callback) {
