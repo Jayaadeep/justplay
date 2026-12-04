@@ -1,0 +1,475 @@
+import mongoose from 'mongoose';
+import { Router } from 'express';
+import { z } from 'zod';
+import { id, notFound, owned, paging, success } from './http.js';
+import { Match, Team } from './matchModels.js';
+import { model, ref, Schema, timestamps, User } from './models.js';
+
+const line = new Schema({
+  matchId: ref('Match', { required: true }),
+  userId: ref('User'),
+  playerId: { type: String, required: true },
+  playerName: { type: String, default: '' },
+  isGuest: { type: Boolean, default: false },
+  teamName: { type: String, default: '' },
+  teamShortName: { type: String, default: '' },
+  tournamentId: ref('Tournament'),
+  countsForStats: { type: Boolean, default: true },
+  date: Date,
+  city: String,
+  batted: Boolean,
+  runs: Number,
+  balls: Number,
+  fours: Number,
+  sixes: Number,
+  outs: Number,
+  bowled: Boolean,
+  legalBalls: Number,
+  runsConceded: Number,
+  wickets: Number,
+  maidens: Number,
+  catches: Number,
+  stumpings: Number,
+  runOuts: Number,
+});
+line.index({ matchId: 1, playerId: 1 }, { unique: true });
+line.index({ userId: 1, date: -1 });
+line.index({ tournamentId: 1, date: -1 });
+line.index({ city: 1, date: -1 });
+line.index({ isGuest: 1, playerName: 1 });
+export const MatchPlayerStats = model('MatchPlayerStats', line);
+
+export const PlayerStats = model(
+  'PlayerStats',
+  new Schema(
+    {
+      userId: ref('User', { required: true, unique: true }),
+      matches: Number,
+      batting: Schema.Types.Mixed,
+      bowling: Schema.Types.Mixed,
+      fielding: Schema.Types.Mixed,
+    },
+    timestamps,
+  ),
+);
+
+function blankLine(player, teamInfo) {
+  return {
+    playerId: String(player.playerId),
+    ...(player.userId ? { userId: player.userId } : {}),
+    playerName: player.name || 'Player',
+    isGuest: !player.userId,
+    teamName: teamInfo?.name || '',
+    teamShortName: teamInfo?.shortName || '',
+    batted: false,
+    runs: 0,
+    balls: 0,
+    fours: 0,
+    sixes: 0,
+    outs: 0,
+    bowled: false,
+    legalBalls: 0,
+    runsConceded: 0,
+    wickets: 0,
+    maidens: 0,
+    catches: 0,
+    stumpings: 0,
+    runOuts: 0,
+  };
+}
+
+export function perMatchLines(match, game, teamMeta = {}) {
+  if (
+    game.status !== 'completed' ||
+    match.countsForStats === false ||
+    !game.innings.some((inning) => inning.deliveries.length)
+  )
+    return [];
+
+  const entries = [
+    ...(match.lineup?.teamA || []).map((p) => [p, teamMeta.teamA]),
+    ...(match.lineup?.teamB || []).map((p) => [p, teamMeta.teamB]),
+  ];
+  const byId = new Map(
+    entries.map(([person, tInfo]) => [String(person.playerId), blankLine(person, tInfo)]),
+  );
+
+  for (const inning of game.innings.filter((item) => !item.isSuperOver)) {
+    for (const [playerId, row] of byId) {
+      const batter = inning.batting[playerId];
+      if (batter && batter.status !== 'waiting') {
+        row.batted = true;
+        for (const key of ['runs', 'balls', 'fours', 'sixes']) row[key] += batter[key];
+        row.outs += Number(batter.status === 'out');
+      }
+      const bowler = inning.bowling[playerId];
+      if (bowler) {
+        row.bowled = true;
+        row.runsConceded += bowler.runs;
+        for (const key of ['legalBalls', 'wickets', 'maidens']) row[key] += bowler[key];
+      }
+      const fielding = inning.fielding[playerId];
+      if (fielding)
+        for (const key of ['catches', 'stumpings', 'runOuts']) row[key] += fielding[key];
+    }
+  }
+  return [...byId.values()].map((record) => ({
+    ...record,
+    countsForStats: match.countsForStats !== false,
+    date: match.completedAt || new Date(),
+    city: (match.city || '').toLowerCase(),
+    matchId: match._id,
+    tournamentId: match.tournamentId,
+  }));
+}
+
+export function aggregateCareer(lines) {
+  const sum = (key) => lines.reduce((total, item) => total + Number(item[key] || 0), 0);
+  const peak = lines
+    .filter((row) => row.bowled)
+    .sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded)[0];
+  const runs = sum('runs');
+  const outs = sum('outs');
+  const balls = sum('balls');
+  const delivered = sum('legalBalls');
+  const conceded = sum('runsConceded');
+  const highestRow = lines.reduce(
+    (best, row) => {
+      if (!row.batted) return best;
+      if (
+        row.runs > best.runs ||
+        (row.runs === best.runs && row.outs === 0 && best.notOut === false)
+      ) {
+        return { runs: row.runs, notOut: row.outs === 0 };
+      }
+      return best;
+    },
+    { runs: 0, notOut: false },
+  );
+  return {
+    matches: lines.length,
+    batting: {
+      innings: sum('batted'),
+      runs,
+      balls,
+      outs,
+      highest: highestRow.runs,
+      highestNotOut: highestRow.runs > 0 && highestRow.notOut,
+      average: outs ? runs / outs : null,
+      strikeRate: balls ? (100 * runs) / balls : 0,
+      fifties: lines.filter((item) => item.runs >= 50 && item.runs < 100).length,
+      hundreds: lines.filter((item) => item.runs >= 100).length,
+      fours: sum('fours'),
+      sixes: sum('sixes'),
+    },
+    bowling: {
+      wickets: sum('wickets'),
+      best: peak ? peak.wickets + '/' + peak.runsConceded : null,
+      bestWickets: peak?.wickets || 0,
+      legalBalls: delivered,
+      runs: conceded,
+      economy: delivered ? (6 * conceded) / delivered : 0,
+      maidens: sum('maidens'),
+    },
+    fielding: { catches: sum('catches'), stumpings: sum('stumpings'), runOuts: sum('runOuts') },
+  };
+}
+
+export async function refreshMatchStats(match, game, session) {
+  const previous = await MatchPlayerStats.find({ matchId: match._id, userId: { $ne: null } })
+    .distinct('userId')
+    .session(session);
+  let teamMeta = {};
+  const tIds = [match.teamA?._id || match.teamA, match.teamB?._id || match.teamB].filter(Boolean);
+  if (tIds.length === 2) {
+    const teams = await Team.find({ _id: { $in: tIds } })
+      .select('name shortName')
+      .session(session || null)
+      .lean();
+    teamMeta = {
+      teamA: teams.find((t) => owned(t._id, tIds[0])),
+      teamB: teams.find((t) => owned(t._id, tIds[1])),
+    };
+  }
+  const latest = perMatchLines(match, game, teamMeta);
+  if (
+    !previous.length &&
+    !latest.length &&
+    !(await MatchPlayerStats.exists({ matchId: match._id }).session(session))
+  )
+    return;
+  await MatchPlayerStats.deleteMany({ matchId: match._id }, { session });
+  if (latest.length) await MatchPlayerStats.insertMany(latest, { session });
+  const playerIds = [
+    ...new Set(
+      [...previous, ...latest.filter((i) => i.userId).map((item) => item.userId)].map(String),
+    ),
+  ];
+  if (!playerIds.length) return;
+  const history = await MatchPlayerStats.find({
+    userId: { $in: playerIds },
+    countsForStats: { $ne: false },
+  })
+    .session(session)
+    .lean();
+  const byUser = new Map(playerIds.map((playerId) => [playerId, []]));
+  for (const row of history) byUser.get(String(row.userId)).push(row);
+  await PlayerStats.bulkWrite(
+    playerIds.map((userId) => ({
+      updateOne: {
+        filter: { userId },
+        update: { $set: aggregateCareer(byUser.get(userId)) },
+        upsert: true,
+      },
+    })),
+    { session },
+  );
+}
+
+function periodStart(period) {
+  const now = new Date();
+  if (period === 'week') {
+    const day = now.getDay();
+    const diff = day === 0 ? 6 : day - 1;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff, 0, 0, 0, 0);
+    return monday;
+  }
+  if (period === 'month') {
+    return new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+  }
+  return null;
+}
+
+export const leaderInput = z.object({
+  metric: z.enum(['runs', 'wickets', 'sixes']).optional(),
+  stat: z.enum(['runs', 'wickets', 'sixes']).optional(),
+  period: z.enum(['week', 'month', 'all']).default('all'),
+  scope: z.enum(['near', 'all']).optional(),
+  city: z.string().trim().max(80).optional(),
+  tournamentId: id.optional(),
+  autoFallback: z.enum(['true', 'false']).optional(),
+  ...paging,
+});
+
+async function runLeaderboardQuery({ field, period, city, tournamentId, skip, limit, userId }) {
+  const filter = { countsForStats: { $ne: false } };
+  if (city) filter.city = city.toLowerCase();
+  if (tournamentId) filter.tournamentId = new mongoose.Types.ObjectId(tournamentId);
+  const start = periodStart(period);
+  if (start) filter.date = { $gte: start };
+
+  const sortStage =
+    field === 'wickets'
+      ? { value: -1, economy: 1, runsConceded: 1, firstDate: 1, _id: 1 }
+      : { value: -1, strikeRate: -1, innings: 1, firstDate: 1, _id: 1 };
+
+  const aggregated = await MatchPlayerStats.aggregate([
+    { $match: filter },
+    {
+      $group: {
+        _id: {
+          $cond: [
+            { $ifNull: ['$userId', false] },
+            { $concat: ['u:', { $toString: '$userId' }] },
+            { $concat: ['g:', '$playerId'] },
+          ],
+        },
+        userId: { $first: '$userId' },
+        playerName: { $first: '$playerName' },
+        isGuest: { $first: '$isGuest' },
+        teamShortName: { $last: '$teamShortName' },
+        teamName: { $last: '$teamName' },
+        value: { $sum: '$' + field },
+        runs: { $sum: '$runs' },
+        balls: { $sum: '$balls' },
+        innings: { $sum: { $cond: ['$batted', 1, 0] } },
+        runsConceded: { $sum: '$runsConceded' },
+        legalBalls: { $sum: '$legalBalls' },
+        matches: { $sum: 1 },
+        firstDate: { $min: '$date' },
+      },
+    },
+    { $match: { value: { $gt: 0 } } },
+    {
+      $addFields: {
+        strikeRate: {
+          $cond: [
+            { $gt: ['$balls', 0] },
+            { $divide: [{ $multiply: [100, '$runs'] }, '$balls'] },
+            0,
+          ],
+        },
+        economy: {
+          $cond: [
+            { $gt: ['$legalBalls', 0] },
+            { $divide: [{ $multiply: [6, '$runsConceded'] }, '$legalBalls'] },
+            9999,
+          ],
+        },
+      },
+    },
+    { $sort: sortStage },
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'userId',
+        foreignField: '_id',
+        pipeline: [
+          { $match: { deletedAt: null } },
+          { $project: { name: 1, username: 1, avatarUrl: 1, city: 1 } },
+        ],
+        as: 'account',
+      },
+    },
+    {
+      $addFields: {
+        userObj: { $arrayElemAt: ['$account', 0] },
+      },
+    },
+    {
+      $match: {
+        $or: [{ isGuest: true }, { userObj: { $ne: null } }],
+      },
+    },
+  ]);
+
+  const formatted = aggregated.slice(skip, skip + limit).map((row, idx) => ({
+    _id: row.userObj?._id || row._id,
+    rank: skip + idx + 1,
+    value: row.value,
+    matches: row.matches,
+    isGuest: Boolean(row.isGuest),
+    teamShortName: row.teamShortName || '',
+    teamName: row.teamName || '',
+    user: row.userObj || {
+      _id: null,
+      name: row.playerName || 'Guest',
+      username: null,
+      city: '',
+      isGuest: true,
+    },
+  }));
+
+  let me = null;
+  if (userId) {
+    const uidStr = 'u:' + String(userId);
+    const idx = aggregated.findIndex((row) => row._id === uidStr);
+    const myUser = await User.findOne({ _id: userId, deletedAt: null })
+      .select('name username avatarUrl city')
+      .lean();
+    if (myUser) {
+      me = {
+        rank: idx >= 0 ? idx + 1 : null,
+        value: idx >= 0 ? aggregated[idx].value : 0,
+        matches: idx >= 0 ? aggregated[idx].matches : 0,
+        user: myUser,
+      };
+    }
+  }
+
+  return {
+    items: formatted,
+    hasMore: aggregated.length > skip + limit,
+    me,
+    actualPeriod: period,
+  };
+}
+
+export async function leaderboard(options) {
+  const field = options.stat || options.metric || 'runs';
+  const city = options.scope === 'all' ? undefined : options.city;
+  let period = options.period || 'all';
+  let result = await runLeaderboardQuery({ ...options, field, city, period });
+  if (options.autoFallback === 'true' && !result.items.length && period === 'week') {
+    const monthRes = await runLeaderboardQuery({ ...options, field, city, period: 'month' });
+    if (monthRes.items.length) return monthRes;
+    const allRes = await runLeaderboardQuery({ ...options, field, city, period: 'all' });
+    if (allRes.items.length) return allRes;
+  }
+  return result;
+}
+
+export function statsRouter() {
+  const router = Router();
+  router.get('/players/:id', async (req, res) => {
+    const userId = id.parse(req.params.id);
+    if (!(await User.exists({ _id: userId, deletedAt: null })))
+      notFound('We couldn’t find that player.');
+    const [career, recent] = await Promise.all([
+      PlayerStats.findOne({ userId }).select('matches batting bowling fielding updatedAt').lean(),
+      MatchPlayerStats.find({ userId, countsForStats: { $ne: false } })
+        .sort({ date: -1, _id: -1 })
+        .limit(18)
+        .select('matchId runs wickets date')
+        .lean(),
+    ]);
+    success(res, { ...(career || aggregateCareer([])), recent: recent.reverse() });
+  });
+
+  router.get('/me', async (req, res) => {
+    const { range } = z
+      .object({ range: z.enum(['season', 'all']).default('season') })
+      .parse(req.query);
+    if (!req.userId) {
+      return success(res, {
+        matches: 0,
+        runs: 0,
+        wickets: 0,
+        highest: '—',
+        strikeRate: 0,
+        best: '—',
+      });
+    }
+    const filter = { userId: req.userId, countsForStats: { $ne: false } };
+    if (range === 'season') {
+      const jan1 = new Date(new Date().getFullYear(), 0, 1);
+      filter.date = { $gte: jan1 };
+    }
+    const lines = await MatchPlayerStats.find(filter).lean();
+    if (!lines.length) {
+      return success(res, {
+        matches: 0,
+        runs: 0,
+        wickets: 0,
+        highest: '—',
+        strikeRate: 0,
+        best: '—',
+      });
+    }
+    const agg = aggregateCareer(lines);
+    success(res, {
+      matches: agg.matches,
+      runs: agg.batting.runs,
+      wickets: agg.bowling.wickets,
+      highest: agg.batting.innings
+        ? agg.batting.highest + (agg.batting.highestNotOut ? '*' : '')
+        : '—',
+      strikeRate: Number(agg.batting.strikeRate.toFixed(1)),
+      best: agg.bowling.best || '—',
+    });
+  });
+
+  router.get('/teams/:id', async (req, res) => {
+    const teamId = id.parse(req.params.id);
+    if (!(await Team.exists({ _id: teamId }))) notFound('We couldn’t find that team.');
+    const games = await Match.find({
+      $or: [{ teamA: teamId }, { teamB: teamId }],
+      visibility: 'public',
+      status: 'completed',
+    })
+      .select('result')
+      .lean();
+    success(res, {
+      played: games.length,
+      wins: games.filter((item) => owned(item.result?.winner, teamId)).length,
+      losses: games.filter((item) => item.result?.winner && !owned(item.result.winner, teamId))
+        .length,
+      ties: games.filter((item) => item.result?.type === 'tie').length,
+    });
+  });
+
+  router.get('/leaderboard', async (req, res) =>
+    success(res, await leaderboard({ ...leaderInput.parse(req.query), userId: req.userId })),
+  );
+  return router;
+}

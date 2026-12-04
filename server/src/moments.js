@@ -1,0 +1,431 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { momentCategories } from '@just-play/cricket';
+import { requireAuth } from './auth.js';
+import {
+  forbidden,
+  HttpError,
+  id,
+  imageUrl,
+  notFound,
+  owned,
+  paging,
+  success,
+  text,
+  transact,
+  videoUrl,
+} from './http.js';
+import { canScore, readMatch } from './matches.js';
+import { Match, MatchWatch, Team } from './matchModels.js';
+import { Follow, model, ref, Schema, timestamps, User } from './models.js';
+import { publicFields } from './users.js';
+
+const momentSchema = new Schema(
+  {
+    userId: ref('User', { required: true, index: true }),
+    matchId: ref('Match', { index: true }),
+    caption: { type: String, default: '' },
+    category: { type: String, enum: momentCategories, default: 'other', index: true },
+    videoUrl: { type: String, required: true },
+    thumbnailUrl: { type: String, default: '' },
+    overNumber: Number,
+    ballInOver: Number,
+    duration: Number,
+    players: { type: [String], default: [] },
+    viewsCount: { type: Number, default: 0 },
+    likesCount: { type: Number, default: 0 },
+    commentsCount: { type: Number, default: 0 },
+    savesCount: { type: Number, default: 0 },
+  },
+  timestamps,
+);
+momentSchema.index({ createdAt: -1, _id: -1 });
+momentSchema.index({ viewsCount: -1, createdAt: -1 });
+export const Moment = model('Moment', momentSchema);
+
+const likeSchema = new Schema(
+  {
+    momentId: ref('Moment', { required: true }),
+    userId: ref('User', { required: true }),
+  },
+  timestamps,
+);
+likeSchema.index({ momentId: 1, userId: 1 }, { unique: true });
+export const MomentLike = model('MomentLike', likeSchema);
+
+const saveSchema = new Schema(
+  {
+    momentId: ref('Moment', { required: true }),
+    userId: ref('User', { required: true }),
+  },
+  timestamps,
+);
+saveSchema.index({ momentId: 1, userId: 1 }, { unique: true });
+export const MomentSave = model('MomentSave', saveSchema);
+
+const commentSchema = new Schema(
+  {
+    momentId: ref('Moment', { required: true, index: true }),
+    userId: ref('User', { required: true }),
+    text: { type: String, required: true },
+  },
+  timestamps,
+);
+commentSchema.index({ momentId: 1, createdAt: -1 });
+export const MomentComment = model('MomentComment', commentSchema);
+
+const reportSchema = new Schema(
+  {
+    momentId: ref('Moment', { required: true }),
+    userId: ref('User', { required: true }),
+    reason: { type: String, required: true },
+  },
+  timestamps,
+);
+reportSchema.index({ momentId: 1, userId: 1 }, { unique: true });
+export const MomentReport = model('MomentReport', reportSchema);
+
+const createInput = z.object({
+  caption: text(220).optional(),
+  category: z.enum(momentCategories).default('other'),
+  videoUrl,
+  thumbnailUrl: imageUrl.optional(),
+  matchId: id.optional(),
+  overNumber: z.number().int().min(0).max(50).optional(),
+  ballInOver: z.number().int().min(1).max(12).optional(),
+  duration: z.number().min(0).max(60).optional(),
+  players: z.array(text(60, 1)).max(4).optional(),
+});
+
+const editInput = z.object({
+  caption: text(220).optional(),
+  category: z.enum(momentCategories).optional(),
+});
+
+const reportReasons = ['spam', 'inappropriate', 'harassment', 'misleading'];
+
+async function decorate(items, userId) {
+  if (!userId || !items.length) {
+    return items.map((item) => ({ ...item, liked: false, saved: false, following: false }));
+  }
+  const momentIds = items.map((item) => item._id);
+  const authorIds = [
+    ...new Set(items.map((item) => item.userId?._id || item.userId).filter(Boolean)),
+  ];
+  const [likes, saves, follows] = await Promise.all([
+    MomentLike.find({ userId, momentId: { $in: momentIds } }).distinct('momentId'),
+    MomentSave.find({ userId, momentId: { $in: momentIds } }).distinct('momentId'),
+    Follow.find({ followerId: userId, followingId: { $in: authorIds } }).distinct('followingId'),
+  ]);
+  const likedIds = new Set(likes.map(String));
+  const savedIds = new Set(saves.map(String));
+  const followedIds = new Set(follows.map(String));
+  return items.map((item) => {
+    const matchScorers = item.matchId?.scorers || [];
+    const canDelete = Boolean(
+      owned(item.userId?._id || item.userId, userId) ||
+      matchScorers.some((scorer) => owned(scorer, userId)),
+    );
+    return {
+      ...item,
+      liked: likedIds.has(String(item._id)),
+      saved: savedIds.has(String(item._id)),
+      following: followedIds.has(String(item.userId?._id || item.userId)),
+      canDelete,
+    };
+  });
+}
+
+export function momentsRouter() {
+  const router = Router();
+  async function handleFeed(req, res) {
+    const { matchId, match, token, userId, player, tab, category, saved, skip, limit } = z
+      .object({
+        matchId: id.optional(),
+        match: id.optional(),
+        token: z.string().max(64).optional(),
+        userId: id.optional(),
+        player: id.optional(),
+        tab: z.enum(['for-you', 'following', 'near']).optional(),
+        category: z.enum(momentCategories).optional(),
+        saved: z.enum(['true']).optional(),
+        ...paging,
+      })
+      .parse(req.query);
+    const targetMatch = matchId || match;
+    const targetUser = userId || player;
+    if (targetMatch) await readMatch(targetMatch, { userId: req.userId, token });
+    if (saved === 'true' && !req.userId) return success(res, { items: [], hasMore: false });
+    if (tab === 'following' && !req.userId) return success(res, { items: [], hasMore: false });
+
+    const filter = {};
+    if (targetMatch) filter.matchId = targetMatch;
+    if (targetUser) filter.userId = targetUser;
+    if (category) filter.category = category;
+    if (saved === 'true') {
+      const savedIds = await MomentSave.find({ userId: req.userId }).distinct('momentId');
+      filter._id = { $in: savedIds };
+    }
+    if (req.userId) {
+      const reportedIds = await MomentReport.find({ userId: req.userId }).distinct('momentId');
+      if (reportedIds.length) {
+        filter._id = filter._id ? { ...filter._id, $nin: reportedIds } : { $nin: reportedIds };
+      }
+    }
+    if (tab === 'following' && req.userId) {
+      const [followedUsers, followedMatches, myTeams] = await Promise.all([
+        Follow.find({ followerId: req.userId }).distinct('followingId'),
+        MatchWatch.find({ userId: req.userId }).distinct('matchId'),
+        Team.find({ $or: [{ createdBy: req.userId }, { 'players.userId': req.userId }] }).distinct(
+          '_id',
+        ),
+      ]);
+      const teamMatches = myTeams.length
+        ? await Match.find({
+            $or: [{ teamA: { $in: myTeams } }, { teamB: { $in: myTeams } }],
+          }).distinct('_id')
+        : [];
+      const matchSet = [...new Set([...followedMatches, ...teamMatches])];
+      filter.$or = [
+        { userId: { $in: followedUsers } },
+        ...(matchSet.length ? [{ matchId: { $in: matchSet } }] : []),
+      ];
+    } else if (tab === 'near') {
+      const myCity = req.userId
+        ? (await User.findById(req.userId).select('city').lean())?.city
+        : '';
+      if (!myCity) return success(res, { items: [], hasMore: false });
+      const cityPattern = new RegExp(
+        '^' + myCity.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$',
+        'i',
+      );
+      const [cityUsers, cityMatches] = await Promise.all([
+        User.find({ city: cityPattern, deletedAt: null }).distinct('_id'),
+        Match.find({ city: cityPattern }).distinct('_id'),
+      ]);
+      filter.$or = [{ userId: { $in: cityUsers } }, { matchId: { $in: cityMatches } }];
+    }
+
+    const rows = await Moment.find(filter)
+      .sort({ viewsCount: -1, createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit + 1)
+      .populate('userId', publicFields)
+      .populate({
+        path: 'matchId',
+        select: 'title teamA teamB venue city scorers',
+        populate: [{ path: 'teamA teamB', select: 'name shortName' }],
+      })
+      .lean();
+    const items = await decorate(rows.slice(0, limit), req.userId);
+    success(res, { items, hasMore: rows.length > limit });
+  }
+
+  router.get('/feed', handleFeed);
+  router.get('/', handleFeed);
+
+  router.get('/:id', async (req, res) => {
+    const moment = await Moment.findById(id.parse(req.params.id))
+      .populate('userId', publicFields)
+      .populate({
+        path: 'matchId',
+        select: 'title teamA teamB',
+        populate: [{ path: 'teamA teamB', select: 'name shortName' }],
+      })
+      .lean();
+    if (!moment) notFound('We couldn’t find that Moment.');
+    if (moment.matchId) {
+      await readMatch(moment.matchId._id || moment.matchId, {
+        userId: req.userId,
+        token: z.string().max(64).optional().parse(req.query.token),
+      });
+    }
+    const [decorated] = await decorate([moment], req.userId);
+    success(res, decorated);
+  });
+
+  router.post('/', requireAuth, async (req, res) => {
+    const input = createInput.parse(req.body);
+    if (input.matchId) await readMatch(input.matchId, { userId: req.userId });
+    const created = await Moment.create({ ...input, userId: req.userId });
+    const populated = await Moment.findById(created._id).populate('userId', publicFields).lean();
+    success(res, { ...populated, liked: false, saved: false, following: false }, 201);
+  });
+
+  router.patch('/:id', requireAuth, async (req, res) => {
+    const momentId = id.parse(req.params.id);
+    const updates = editInput.parse(req.body);
+    const moment = await Moment.findById(momentId).select('userId').lean();
+    if (!moment) notFound('We couldn’t find that Moment.');
+    if (!owned(moment.userId, req.userId)) forbidden('Only the creator can edit this Moment.');
+    const updated = await Moment.findByIdAndUpdate(momentId, { $set: updates }, { new: true })
+      .populate('userId', publicFields)
+      .populate({
+        path: 'matchId',
+        select: 'title teamA teamB',
+        populate: [{ path: 'teamA teamB', select: 'name shortName' }],
+      })
+      .lean();
+    const [decorated] = await decorate([updated], req.userId);
+    success(res, decorated);
+  });
+
+  router.post('/:id/view', async (req, res) => {
+    const updated = await Moment.findByIdAndUpdate(
+      id.parse(req.params.id),
+      { $inc: { viewsCount: 1 } },
+      { new: true },
+    )
+      .select('viewsCount')
+      .lean();
+    if (!updated) notFound('We couldn’t find that Moment.');
+    success(res, { viewsCount: updated.viewsCount });
+  });
+
+  router.post('/:id/like', requireAuth, (req, res) => toggleReaction(req, res, true, 'like'));
+  router.delete('/:id/like', requireAuth, (req, res) => toggleReaction(req, res, false, 'like'));
+
+  router.post('/:id/save', requireAuth, (req, res) => toggleReaction(req, res, true, 'save'));
+  router.delete('/:id/save', requireAuth, (req, res) => toggleReaction(req, res, false, 'save'));
+
+  router.get('/:id/comments', async (req, res) => {
+    const momentId = id.parse(req.params.id);
+    const { skip, limit } = z.object(paging).parse(req.query);
+    const moment = await Moment.findById(momentId).select('matchId').lean();
+    if (!moment) notFound('We couldn’t find that Moment.');
+    if (moment.matchId) {
+      await readMatch(moment.matchId, {
+        userId: req.userId,
+        token: z.string().max(64).optional().parse(req.query.token),
+      });
+    }
+    const rows = await MomentComment.find({ momentId })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit + 1)
+      .populate('userId', publicFields)
+      .lean();
+    success(res, { items: rows.slice(0, limit), hasMore: rows.length > limit });
+  });
+
+  router.post('/:id/comments', requireAuth, async (req, res) => {
+    const momentId = id.parse(req.params.id);
+    const body = z.object({ text: text(240, 1) }).parse(req.body);
+    let ownerId = null;
+    const comment = await transact(async (session) => {
+      const moment = await Moment.findById(momentId)
+        .select('userId matchId')
+        .session(session)
+        .lean();
+      if (!moment) notFound('We couldn’t find that Moment.');
+      if (moment.matchId) await readMatch(moment.matchId, { userId: req.userId, session });
+      ownerId = moment.userId;
+      const [created] = await MomentComment.create(
+        [{ momentId, userId: req.userId, text: body.text }],
+        { session },
+      );
+      await Moment.updateOne({ _id: momentId }, { $inc: { commentsCount: 1 } }, { session });
+      return created;
+    });
+    if (ownerId && !owned(ownerId, req.userId)) {
+      await req.app.locals.notify?.(ownerId, req.userId, 'comment', { momentId });
+    }
+    const populated = await MomentComment.findById(comment._id)
+      .populate('userId', publicFields)
+      .lean();
+    const updated = await Moment.findById(momentId).select('commentsCount').lean();
+    success(res, { comment: populated, commentsCount: updated?.commentsCount ?? 0 }, 201);
+  });
+
+  router.delete('/:id/comments/:commentId', requireAuth, async (req, res) => {
+    const momentId = id.parse(req.params.id);
+    const commentId = id.parse(req.params.commentId);
+    await transact(async (session) => {
+      const [moment, comment] = await Promise.all([
+        Moment.findById(momentId).select('userId').session(session).lean(),
+        MomentComment.findOne({ _id: commentId, momentId }).session(session).lean(),
+      ]);
+      if (!moment || !comment) notFound('We couldn’t find that comment.');
+      if (!owned(comment.userId, req.userId) && !owned(moment.userId, req.userId)) {
+        forbidden('You can only delete your own comments.');
+      }
+      await MomentComment.deleteOne({ _id: commentId }, { session });
+      await Moment.updateOne(
+        { _id: momentId, commentsCount: { $gt: 0 } },
+        { $inc: { commentsCount: -1 } },
+        { session },
+      );
+    });
+    const updated = await Moment.findById(momentId).select('commentsCount').lean();
+    success(res, { commentsCount: updated?.commentsCount ?? 0 });
+  });
+
+  router.post('/:id/report', requireAuth, async (req, res) => {
+    const momentId = id.parse(req.params.id);
+    const { reason } = z.object({ reason: z.enum(reportReasons) }).parse(req.body);
+    if (!(await Moment.exists({ _id: momentId }))) notFound('We couldn’t find that Moment.');
+    await MomentReport.updateOne(
+      { momentId, userId: req.userId },
+      { $set: { reason } },
+      { upsert: true },
+    );
+    success(res, { reported: true });
+  });
+
+  router.delete('/:id', requireAuth, async (req, res) => {
+    const momentId = id.parse(req.params.id);
+    const moment = await Moment.findById(momentId).select('userId matchId').lean();
+    if (!moment) notFound('We couldn’t find that Moment.');
+    let scorerAllowed = false;
+    if (!owned(moment.userId, req.userId) && moment.matchId) {
+      const match = await Match.findById(moment.matchId).select('scorers').lean();
+      scorerAllowed = Boolean(match && canScore(match, req.userId));
+    }
+    if (!owned(moment.userId, req.userId) && !scorerAllowed)
+      forbidden('Only the creator or match scorer can delete this Moment.');
+    await transact(async (session) => {
+      await MomentLike.deleteMany({ momentId }, { session });
+      await MomentSave.deleteMany({ momentId }, { session });
+      await MomentComment.deleteMany({ momentId }, { session });
+      await MomentReport.deleteMany({ momentId }, { session });
+      await Moment.deleteOne({ _id: momentId }, { session });
+    });
+    success(res);
+  });
+  return router;
+}
+
+async function toggleReaction(req, res, adding, kind) {
+  const momentId = id.parse(req.params.id);
+  const filter = { momentId, userId: req.userId };
+  const Model = kind === 'like' ? MomentLike : MomentSave;
+  const countField = kind === 'like' ? 'likesCount' : 'savesCount';
+  const flagField = kind === 'like' ? 'liked' : 'saved';
+  let ownerId = null;
+  let changed = false;
+  try {
+    changed = await transact(async (session) => {
+      const moment = await Moment.findById(momentId).select('userId').session(session).lean();
+      if (!moment) notFound('We couldn’t find that Moment.');
+      ownerId = moment.userId;
+      const result = adding
+        ? await Model.updateOne(filter, { $setOnInsert: filter }, { upsert: true, session })
+        : await Model.deleteOne(filter, { session });
+      if (!(result.upsertedCount || result.deletedCount)) return false;
+      await Moment.updateOne(
+        { _id: momentId },
+        { $inc: { [countField]: adding ? 1 : -1 } },
+        { session },
+      );
+      return true;
+    });
+  } catch (error) {
+    if (!adding || error.code !== 11000) throw error;
+  }
+  if (kind === 'like' && adding && changed && ownerId && !owned(ownerId, req.userId)) {
+    await req.app.locals.notify?.(ownerId, req.userId, 'like', { momentId });
+  }
+  const latest = await Moment.findById(momentId).select(countField).lean();
+  if (!latest) throw new HttpError(404, 'We couldn’t find that Moment.', 'NOT_FOUND');
+  success(res, { [flagField]: adding, [countField]: latest[countField] });
+}

@@ -1,0 +1,264 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Greeting, LiveTicker } from '../components/home/HeaderBands';
+import { ActionPanel, FeaturedMatch } from '../components/home/HeroSection';
+import { MatchCenter } from '../components/home/MatchCenter';
+import { JoinPreviewSheet } from '../components/home/MatchModals';
+import {
+  ClaimStats,
+  PendingRequests,
+  TopPerformers,
+  TournamentsList,
+  YourStats,
+} from '../components/home/SidebarWidgets';
+import { Brand } from '../components/ui';
+import { useResource } from '../hooks';
+import { useMatchStream } from '../realtime';
+import { useAuth, useUI } from '../store';
+import './home.css';
+
+export default function Home() {
+  const user = useAuth((state) => state.user);
+  const setLiveCount = useUI((state) => state.setLiveCount);
+
+  const [centerTab, setCenterTab] = useState('live');
+  const [scope, setScope] = useState('all');
+  const [metric, setMetric] = useState('runs');
+  const [period, setPeriod] = useState('week');
+  const [leaderScope, setLeaderScope] = useState('all');
+  const [statsRange, setStatsRange] = useState('season');
+  const [joinCode, setJoinCode] = useState('');
+
+  const [livePatch, setLivePatch] = useState(null);
+  const [flash, setFlash] = useState(false);
+  const lastScoreKey = useRef('');
+
+  const home = useResource('/home');
+  const featuredId = home.data?.featured?.id || null;
+  const featuredMode = home.data?.featured?.mode || 'live';
+  const featuredDetail = useResource(featuredId ? '/matches/' + featuredId : null);
+
+  const mcParams = new URLSearchParams({ status: centerTab, limit: 6, filter: scope });
+  const matchCenter = useResource('/matches?' + mcParams, []);
+
+  const lbParams = new URLSearchParams({
+    stat: metric,
+    period,
+    scope: leaderScope,
+    autoFallback: 'true',
+    limit: 5,
+  });
+  if (leaderScope === 'near' && user?.city) lbParams.set('city', user.city);
+  const leaderboard = useResource('/leaderboard?' + lbParams);
+
+  const tournaments = useResource('/tournaments?near=1&limit=3', []);
+  const myStats = useResource(user ? '/stats/me?range=' + statsRange : null);
+  const pendingReqs = useResource(user ? '/requests' : null, []);
+  const claimSuggestions = useResource(user ? '/claims/suggestions' : null, []);
+
+  useEffect(() => {
+    if (home.data?.counts) setLiveCount(home.data.counts.live || 0);
+  }, [home.data, setLiveCount]);
+
+  const reloadLive = useCallback(() => {
+    home.reload();
+    if (centerTab === 'live') matchCenter.reload();
+    if (user) pendingReqs.reload();
+  }, [home, centerTab, matchCenter, user, pendingReqs]);
+
+  useEffect(() => {
+    const timer = setInterval(reloadLive, 10000);
+    return () => clearInterval(timer);
+  }, [reloadLive]);
+
+  const reloadFeatured = featuredDetail.reload;
+  useMatchStream(
+    featuredMode === 'live' ? featuredId : null,
+    undefined,
+    (patch) => {
+      setLivePatch((current) => (!current || patch.revision > current.revision ? patch : current));
+    },
+    reloadFeatured,
+  );
+
+  useEffect(() => {
+    setLivePatch(null);
+  }, [featuredId]);
+
+  const mergedFeatured = useMemo(() => {
+    const base = featuredDetail.data;
+    if (!base) return null;
+    if (livePatch && livePatch.matchId === base._id && livePatch.revision > (base.revision ?? -1)) {
+      return { ...base, state: livePatch.state, revision: livePatch.revision };
+    }
+    return base;
+  }, [featuredDetail.data, livePatch]);
+
+  const activeScoreSig = useMemo(() => {
+    const inn = mergedFeatured?.state?.innings?.at(-1) || mergedFeatured?.innings?.at(-1);
+    return inn ? `${mergedFeatured?._id}:${inn.runs}/${inn.wickets}:${inn.legalBalls}` : '';
+  }, [mergedFeatured]);
+
+  useEffect(() => {
+    if (!activeScoreSig) return;
+    if (lastScoreKey.current && lastScoreKey.current !== activeScoreSig) {
+      setFlash(true);
+      const t = setTimeout(() => setFlash(false), 700);
+      lastScoreKey.current = activeScoreSig;
+      return () => clearTimeout(t);
+    }
+    lastScoreKey.current = activeScoreSig;
+  }, [activeScoreSig]);
+
+  const counts = home.data?.counts;
+  const liveCount = counts?.live ?? 0;
+  const nearMeCount = counts?.nearMeLive ?? 0;
+  const tickerMatches = home.data?.liveTicker || [];
+  const featuredLoading =
+    (home.pending && !home.data) ||
+    (Boolean(featuredId) && featuredDetail.pending && !featuredDetail.data);
+
+  return (
+    <div className="jp-home-wrap">
+      <LiveTicker matches={tickerMatches} />
+
+      <div className="jp-home-page">
+        <section className="jp-greeting-band" aria-label="Welcome summary">
+          <Greeting
+            user={user}
+            attention={home.data?.attention}
+            liveCount={liveCount}
+            nearMeCount={nearMeCount}
+          />
+        </section>
+
+        <section className="jp-hero-row" aria-label="Featured match and quick actions">
+          <FeaturedMatch
+            match={featuredId ? { _id: featuredId } : null}
+            detail={mergedFeatured}
+            mode={featuredMode}
+            loading={featuredLoading}
+            error={home.error || featuredDetail.error}
+            onRetry={() => {
+              home.reload();
+              featuredDetail.reload();
+            }}
+            flash={flash}
+            onBrowseResults={() => setCenterTab('completed')}
+          />
+          <ActionPanel onJoinCode={(code) => setJoinCode(code)} />
+        </section>
+
+        <section className="jp-main-grid">
+          <div className="jp-main-left">
+            <MatchCenter
+              tab={centerTab}
+              onTab={setCenterTab}
+              scope={scope}
+              onScope={setScope}
+              counts={counts}
+              matches={matchCenter.data}
+              loading={matchCenter.pending && !matchCenter.data.length}
+              error={matchCenter.error}
+              onRetry={matchCenter.reload}
+              hasCity={Boolean(user?.city)}
+            />
+          </div>
+
+          <aside className="jp-main-right" aria-label="Activity, leaderboards and stats">
+            {user && (
+              <>
+                <ClaimStats
+                  items={claimSuggestions.data || []}
+                  loading={claimSuggestions.pending && !claimSuggestions.data.length}
+                  error={claimSuggestions.error}
+                  onRetry={claimSuggestions.reload}
+                  onChanged={() => {
+                    claimSuggestions.reload();
+                    pendingReqs.reload();
+                    home.reload();
+                  }}
+                />
+                <PendingRequests
+                  items={pendingReqs.data || []}
+                  loading={pendingReqs.pending && !pendingReqs.data.length}
+                  error={pendingReqs.error}
+                  onRetry={pendingReqs.reload}
+                  onChanged={() => {
+                    pendingReqs.reload();
+                    home.reload();
+                    leaderboard.reload();
+                    myStats.reload();
+                  }}
+                />
+              </>
+            )}
+
+            <TopPerformers
+              metric={metric}
+              onMetric={setMetric}
+              period={period}
+              actualPeriod={leaderboard.data?.actualPeriod}
+              onPeriod={setPeriod}
+              scope={leaderScope}
+              onScope={setLeaderScope}
+              city={user?.city}
+              items={leaderboard.data?.items || []}
+              me={leaderboard.data?.me}
+              user={user}
+              loading={leaderboard.pending && !leaderboard.data}
+              error={leaderboard.error}
+              onRetry={leaderboard.reload}
+            />
+
+            <YourStats
+              stats={myStats.data}
+              range={statsRange}
+              onRange={setStatsRange}
+              user={user}
+              loading={Boolean(user) && myStats.pending && !myStats.data}
+              error={myStats.error}
+              onRetry={myStats.reload}
+            />
+
+            <TournamentsList
+              items={tournaments.data}
+              user={user}
+              loading={tournaments.pending && !tournaments.data.length}
+              error={tournaments.error}
+              onRetry={tournaments.reload}
+              onRegistered={() => tournaments.reload()}
+            />
+          </aside>
+        </section>
+
+        <footer className="jp-footer">
+          <div className="jp-footer-left">
+            <Brand />
+            <span>Every match counts.</span>
+          </div>
+          <nav className="jp-footer-links" aria-label="Footer">
+            <Link to="/welcome">About</Link>
+            <Link to="/settings">Get the app</Link>
+            <Link to="/settings">Privacy</Link>
+            <Link to="/settings">Terms</Link>
+            <Link to="/settings">Contact</Link>
+          </nav>
+        </footer>
+      </div>
+
+      {joinCode && (
+        <JoinPreviewSheet
+          code={joinCode}
+          onClose={() => setJoinCode('')}
+          onJoined={() => {
+            home.reload();
+            matchCenter.reload();
+            claimSuggestions.reload();
+            pendingReqs.reload();
+          }}
+        />
+      )}
+    </div>
+  );
+}

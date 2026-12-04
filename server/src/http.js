@@ -1,0 +1,111 @@
+import mongoose from 'mongoose';
+import { ZodError, z } from 'zod';
+
+export class HttpError extends Error {
+  constructor(status, message, code = 'REQUEST_FAILED') {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export const id = z
+  .string()
+  .regex(/^[a-f\d]{24}$/i, 'Invalid ID.')
+  .toLowerCase();
+export const uuid = z.uuid();
+export const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .pipe(z.email('Enter a valid email address.'));
+export const phone = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9(][0-9 ()-]{6,22}$/, 'Enter a valid phone number.')
+  .transform((value) => value.replace(/[ ()-]/g, ''))
+  .refine((value) => /^\+?\d{7,15}$/.test(value), 'Enter a valid phone number.');
+export const text = (max, min = 0, minMessage) =>
+  z
+    .string()
+    .normalize()
+    .trim()
+    .max(max)
+    .min(min, minMessage)
+    // eslint-disable-next-line no-control-regex -- Strip transport control characters from user-facing text.
+    .transform((value) => value.replace(/[\u0000-\u0008\u000B-\u001F\u007F<>]/g, '').trim())
+    .pipe(z.string().min(min, minMessage));
+export const webUrl = z.url({ protocol: /^https?$/ }).max(2048);
+export const imageUrl = z.union([
+  webUrl,
+  z.literal(''),
+  z.string().regex(/^\/uploads\/[a-f0-9-]{36}\.(jpg|png|webp)$/),
+  z.string().regex(/^\/demo\/[a-z0-9-]+\.(jpg|png|webp)$/),
+]);
+export const videoUrl = z.union([
+  webUrl,
+  z.string().regex(/^\/uploads\/[a-f0-9-]{36}\.(mp4|webm|mov)$/),
+  z.string().regex(/^\/demo\/[a-z0-9-]+\.(mp4|webm)$/),
+]);
+export const paging = {
+  skip: z.coerce.number().int().min(0).max(10000).default(0),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+};
+
+export function success(res, data = null, status = 200) {
+  return res.status(status).json({ success: true, data, error: null });
+}
+
+export function notFound(message = 'We couldn’t find that page.') {
+  throw new HttpError(404, message, 'NOT_FOUND');
+}
+
+export function forbidden(message = 'You don’t have access to this action.') {
+  throw new HttpError(403, message, 'FORBIDDEN');
+}
+
+export function errorHandler(error, _req, res, next) {
+  if (res.headersSent) return next(error);
+  if (error instanceof ZodError) {
+    const issues = error.issues.map((issue) => ({
+      path: issue.path.join('.'),
+      message: issue.message,
+    }));
+    return res.status(422).json({
+      success: false,
+      data: null,
+      error: {
+        code: 'INVALID_INPUT',
+        message: issues[0]?.message || 'Check the information you entered.',
+        issues,
+      },
+    });
+  }
+  if (error.code === 11000)
+    error = new HttpError(409, 'That value is already in use.', 'DUPLICATE');
+  if (error.code === 'LIMIT_FILE_SIZE')
+    error = new HttpError(413, 'That file is too large.', 'FILE_TOO_LARGE');
+  if (error instanceof mongoose.Error.CastError)
+    error = new HttpError(400, 'That ID isn’t valid.', 'INVALID_ID');
+  const status = error.status >= 400 && error.status <= 599 ? error.status : 500;
+  if (status === 500) console.error(error);
+  return res.status(status).json({
+    success: false,
+    data: null,
+    error: {
+      code: error.code || 'SERVER_ERROR',
+      message: status === 500 ? 'Something went wrong. Try again in a moment.' : error.message,
+    },
+  });
+}
+
+export const owned = (left, right) => String(left) === String(right);
+
+export function regexLiteral(input) {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export async function transact(callback) {
+  return mongoose.connection.transaction(callback);
+}
