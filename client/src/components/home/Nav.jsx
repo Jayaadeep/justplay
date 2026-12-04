@@ -19,6 +19,7 @@ import { useDebounce } from '../../hooks';
 import { notifyError, useAuth, useUI } from '../../store';
 import { formatDate } from '../MatchCard';
 import { Avatar, Brand, IconButton } from '../ui';
+import './Nav.css';
 
 const mobileNavigation = [
   ['/', 'Home', House],

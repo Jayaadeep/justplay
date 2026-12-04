@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Activity,
   AlertCircle,
@@ -14,6 +13,7 @@ import {
 import { errorText } from '../api';
 import { haptic } from '../hooks';
 import { useUI } from '../store';
+import './ui.css';
 
 export function Bat({ size = 24, ...props }) {
   return (
@@ -213,7 +213,6 @@ export function Chip({ children, selected = false, onClick, to, className = '', 
 }
 
 export function Tabs({ items, value, onChange, className = '' }) {
-  const group = useId();
   return (
     <div role="tablist" className={'tabs ' + className}>
       {items.map((item) => {
@@ -230,13 +229,7 @@ export function Tabs({ items, value, onChange, className = '' }) {
             }}
           >
             {label}
-            {key === value && (
-              <motion.span
-                layoutId={group}
-                className="tab-underline"
-                transition={{ type: 'spring', stiffness: 440, damping: 38 }}
-              />
-            )}
+            {key === value && <span className="tab-underline" />}
           </button>
         );
       })}
@@ -279,22 +272,12 @@ export function LiveBadge({ label = 'LIVE', icon = false }) {
 }
 
 export function AnimatedNumber({ value, className = '' }) {
-  const reduced = useReducedMotion();
   return (
     <span className={'animated-number ' + className}>
       <span className="sr-only">{value}</span>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span
-          key={value}
-          aria-hidden="true"
-          initial={reduced ? { opacity: 0 } : { y: '38%', opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={reduced ? { opacity: 0 } : { y: '-38%', opacity: 0 }}
-          transition={{ duration: 0.18 }}
-        >
-          {value}
-        </motion.span>
-      </AnimatePresence>
+      <span key={value} className="jp-num-enter" aria-hidden="true">
+        {value}
+      </span>
     </span>
   );
 }
@@ -407,7 +390,8 @@ export function SectionHeading({ title, icon: Icon, to, label = 'See all', actio
 export function Sheet({ title, children, onClose, className = '', footer }) {
   const ref = useRef(null);
   const close = useRef(onClose);
-  const reduced = useReducedMotion();
+  const dragStartY = useRef(null);
+  const [dragOffset, setDragOffset] = useState(0);
   const labelId = useId();
   close.current = onClose;
   useEffect(() => {
@@ -433,24 +417,36 @@ export function Sheet({ title, children, onClose, className = '', footer }) {
         if (event.target === event.currentTarget) close.current();
       }}
     >
-      <motion.div
+      <div
         className={'sheet ' + className}
-        initial={reduced ? { opacity: 0 } : { y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 400, damping: 34 }}
+        style={dragOffset > 0 ? { transform: `translateY(${dragOffset}px)` } : undefined}
         onClick={(event) => event.stopPropagation()}
       >
-        <motion.div
+        <div
           className="sheet-handle-zone"
-          drag="y"
-          dragConstraints={{ top: 0, bottom: 0 }}
-          dragElastic={0.32}
-          onDragEnd={(_event, info) => {
-            if (info.offset.y > 50 || info.velocity.y > 430) close.current();
+          onPointerDown={(event) => {
+            dragStartY.current = event.clientY;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (dragStartY.current === null) return;
+            const dy = event.clientY - dragStartY.current;
+            setDragOffset(dy > 0 ? Math.min(180, dy * 0.65) : 0);
+          }}
+          onPointerUp={(event) => {
+            if (dragStartY.current === null) return;
+            const dy = event.clientY - dragStartY.current;
+            dragStartY.current = null;
+            setDragOffset(0);
+            if (dy > 65) close.current();
+          }}
+          onPointerCancel={() => {
+            dragStartY.current = null;
+            setDragOffset(0);
           }}
         >
           <span className="sheet-handle" />
-        </motion.div>
+        </div>
         <header className="sheet-header">
           <h2 id={labelId}>{title}</h2>
           <IconButton label="Close" onClick={onClose}>
@@ -459,7 +455,7 @@ export function Sheet({ title, children, onClose, className = '', footer }) {
         </header>
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-footer">{footer}</div>}
-      </motion.div>
+      </div>
     </dialog>
   );
 }
@@ -474,34 +470,26 @@ export function ToastRegion() {
   }, [dismiss, toast]);
   return (
     <div className="toast-region" role="status">
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.id}
-            initial={{ y: -16, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -12, opacity: 0 }}
-            className={'toast ' + (toast.kind === 'error' ? 'toast-error' : '')}
-          >
-            {toast.kind === 'error' ? <AlertCircle size={20} /> : <Check size={20} />}
-            <span>{toast.message}</span>
-            {toast.action && (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  dismiss(toast.id);
-                  toast.action.run();
-                }}
-              >
-                {toast.action.label}
-              </Button>
-            )}
-            <IconButton label="Dismiss message" onClick={() => dismiss(toast.id)}>
-              <X size={17} />
-            </IconButton>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {toast && (
+        <div key={toast.id} className={'toast ' + (toast.kind === 'error' ? 'toast-error' : '')}>
+          {toast.kind === 'error' ? <AlertCircle size={20} /> : <Check size={20} />}
+          <span>{toast.message}</span>
+          {toast.action && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                dismiss(toast.id);
+                toast.action.run();
+              }}
+            >
+              {toast.action.label}
+            </Button>
+          )}
+          <IconButton label="Dismiss message" onClick={() => dismiss(toast.id)}>
+            <X size={17} />
+          </IconButton>
+        </div>
+      )}
     </div>
   );
 }

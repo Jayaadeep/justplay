@@ -1,0 +1,557 @@
+/* Hero Row: 2/3 FeaturedMatch + 1/3 ActionPanel */
+.jp-hero-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.jp-hero-skeleton {
+  min-height: 360px;
+  border-radius: 24px;
+}
+
+.jp-hero-card {
+  border-radius: 24px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.jp-hero-empty {
+  min-height: 350px;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+}
+
+.jp-hero-empty .empty-state {
+  border: 0;
+  padding: 12px;
+}
+
+.jp-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.jp-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.jp-meta-stage {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.jp-meta-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.jp-hero-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jp-viewers {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.jp-hero-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.jp-hero-scores {
+  display: grid;
+  gap: 14px;
+}
+
+.jp-hero-teams {
+  display: grid;
+  gap: 10px;
+}
+
+.jp-hero-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+}
+
+.jp-hero-team-row.batting {
+  border-color: var(--green-line);
+}
+
+.jp-hero-team-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.jp-hero-team-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.jp-hero-team-name strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jp-hero-team-row.muted-row .jp-hero-team-name strong,
+.jp-hero-team-row.muted-row .jp-hero-team-score span {
+  color: var(--text-muted);
+}
+
+.jp-batting-pill {
+  font: 700 9px/1 var(--font-display);
+  letter-spacing: 0.08em;
+  color: var(--green);
+  background: var(--green-tint);
+  border: 1px solid var(--green-line);
+  border-radius: 999px;
+  padding: 4px 7px;
+  flex-shrink: 0;
+}
+
+.jp-hero-team-score {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  padding: 2px 4px;
+  transition: background 250ms ease;
+}
+
+.jp-hero-team-row.muted-row .jp-hero-team-score span {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.jp-hero-team-row.batting .jp-hero-team-score span {
+  font-size: clamp(36px, 4.5vw, 52px);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+}
+
+.jp-hero-team-score small {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.score-flash {
+  background: var(--green-tint);
+}
+
+.jp-hero-equation {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.jp-hero-equation span {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.jp-result-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+/* Stats Strip */
+.jp-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.jp-stat-cell {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: grid;
+  gap: 3px;
+}
+
+.jp-stat-cell span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.jp-stat-cell strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Right Inner Panel of Hero */
+.jp-hero-right-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.jp-mini-table {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.jp-mini-table-head,
+.jp-mini-table-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px 32px 28px 28px;
+  gap: 6px;
+  align-items: center;
+  text-align: right;
+  font-size: 12px;
+}
+
+.jp-mini-table-head {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+
+.jp-mini-table-head > :first-child,
+.jp-mini-table-row > :first-child {
+  text-align: left;
+}
+
+.jp-batter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jp-strike-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  flex-shrink: 0;
+}
+
+.jp-mini-bowler {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.jp-mini-bowler strong {
+  color: var(--text);
+}
+
+.jp-over-box {
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 9px;
+}
+
+.jp-over-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.jp-over-balls {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.jp-ball {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.jp-ball.boundary {
+  background: var(--green);
+  color: var(--green-ink);
+}
+
+.jp-ball.wicket {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.jp-ball.dot {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-soft);
+}
+
+.jp-ball.regular {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.jp-hero-ctas {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Action Panel (Right 1/3) */
+.jp-action-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jp-score-cta {
+  position: relative;
+  overflow: hidden;
+  background: var(--green);
+  color: var(--green-ink);
+  border: 1px solid var(--green);
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 136px;
+}
+
+.jp-score-cta-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.jp-score-plus {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--green-ink);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+}
+
+.jp-score-cta-copy h2 {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--green-ink);
+}
+
+.jp-score-cta-copy p {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green-ink);
+}
+
+.jp-score-watermark {
+  position: absolute;
+  right: -8px;
+  bottom: -14px;
+  opacity: 0.14;
+  pointer-events: none;
+  transform: scale(2.2);
+}
+
+.jp-score-watermark .brand-mark {
+  --brand-face: #06140a;
+  --brand-edge: #06140a;
+}
+
+.jp-join-mobile-trigger {
+  display: none;
+}
+
+.jp-join-card {
+  padding: 14px 16px;
+  border-radius: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.jp-join-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.jp-join-form {
+  display: flex;
+  gap: 8px;
+}
+
+.jp-join-form input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  outline: none;
+}
+
+.jp-join-form input::placeholder {
+  color: var(--text-muted);
+}
+
+.jp-join-form input:focus {
+  border-color: var(--green);
+}
+
+.jp-mini-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.jp-mini-action {
+  padding: 14px;
+  border-radius: 18px;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+
+.jp-mini-action svg {
+  color: var(--green);
+  margin-bottom: 4px;
+}
+
+.jp-mini-action strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.jp-mini-action small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1024px) {
+  .jp-hero-row {
+    grid-template-columns: 1fr;
+  }
+
+  .jp-hero-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .jp-hero-card {
+    padding: 16px;
+    border-radius: 20px;
+  }
+
+  .jp-action-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .jp-score-cta {
+    grid-column: 1 / -1;
+    min-height: 96px;
+    padding: 14px;
+    gap: 8px;
+    border-radius: 18px;
+  }
+
+  .jp-score-watermark {
+    display: none;
+  }
+
+  .jp-join-card {
+    grid-column: 1 / -1;
+    padding: 14px;
+    gap: 8px;
+  }
+
+  .jp-mini-actions {
+    display: contents;
+  }
+
+  .jp-mini-action {
+    min-height: 84px;
+    padding: 12px;
+  }
+
+  .jp-mini-action strong {
+    font-size: 13px;
+  }
+
+  .jp-mini-action small {
+    font-size: 11px;
+  }
+}

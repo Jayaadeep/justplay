@@ -5,6 +5,7 @@ import { api } from '../../api';
 import { notify, notifyError } from '../../store';
 import { formatDate } from '../MatchCard';
 import { Avatar, Button, Sheet, Skeleton } from '../ui';
+import './SidebarWidgets.css';
 
 const periodLabels = {
   week: 'This week',

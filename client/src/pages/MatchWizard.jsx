@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import {
   ArrowDownUp,
   ArrowRight,
@@ -281,13 +280,7 @@ function Wizard({ existing }) {
           <span key={name} data-done={index <= step} />
         ))}
       </div>
-      <motion.section
-        key={step}
-        initial={{ opacity: 0, x: 10 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.22 }}
-        className="wizard-body stack-lg"
-      >
+      <section key={step} className="wizard-body jp-wizard-enter stack-lg">
         <h2>
           {
             [
@@ -511,13 +504,9 @@ function Wizard({ existing }) {
         {step === 3 && (
           <div className="stack">
             <div className="toss-display card">
-              <motion.div
-                className="toss-coin"
-                animate={spinning ? { rotateY: 1080, y: [0, -30, 0] } : { rotateY: 0 }}
-                transition={{ duration: spinning ? 0.56 : 0 }}
-              >
+              <div className={'toss-coin' + (spinning ? ' is-spinning' : '')}>
                 <Coins size={40} />
-              </motion.div>
+              </div>
               <Button variant="secondary" onClick={flip} disabled={spinning}>
                 {spinning ? 'Flipping…' : 'Flip coin'}
               </Button>
@@ -653,7 +642,7 @@ function Wizard({ existing }) {
             </section>
           </>
         )}
-      </motion.section>
+      </section>
       <div className="wizard-footer">
         {error && (
           <p className="form-error" role="alert">

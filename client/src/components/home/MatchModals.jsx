@@ -7,6 +7,7 @@ import { copyLink, whatsappUrl } from '../../share';
 import { notify, notifyError, useAuth } from '../../store';
 import { formatDate, TeamMark } from '../MatchCard';
 import { Button, Sheet } from '../ui';
+import './MatchModals.css';
 
 export function ShareSheet({ title, url, code, onClose, children }) {
   const [showQr, setShowQr] = useState(false);

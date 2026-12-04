@@ -25,6 +25,7 @@ import {
 } from '../components/ui';
 import { useDebounce, useResource } from '../hooks';
 import { usePrefs } from '../store';
+import './Search.css';
 
 const tabs = ['Matches', 'Players', 'Teams', 'Tournaments'];
 

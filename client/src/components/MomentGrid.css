@@ -1,0 +1,42 @@
+.moment-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.moment-tile {
+  display: block;
+  position: relative;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  isolation: isolate;
+}
+
+.moment-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--standard) var(--out);
+}
+
+.moment-tile:hover img {
+  transform: scale(1.045);
+}
+
+.moment-tile-count {
+  position: absolute;
+  left: 6px;
+  bottom: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: #090b0bd9;
+  color: #fff;
+  border-radius: 6px;
+  padding: 5px 7px;
+  font-size: 11px;
+  font-weight: 680;
+}

@@ -18,6 +18,7 @@ import { notifyError, useAuth } from '../../store';
 import { resultText, TeamMark } from '../MatchCard';
 import { Brand, EmptyState, Skeleton } from '../ui';
 import { ShareSheet } from './MatchModals';
+import './HeroSection.css';
 
 export function BallCircle({ ball }) {
   let cls = 'jp-ball mono ';

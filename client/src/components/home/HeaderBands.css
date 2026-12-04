@@ -1,0 +1,141 @@
+/* Live Ticker Strip */
+.jp-ticker {
+  background: #0d0e0d;
+  border-bottom: 1px solid var(--border);
+  width: 100%;
+}
+
+.jp-ticker-inner {
+  max-width: 1280px;
+  margin: auto;
+  padding: 0 24px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.jp-ticker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 700 11px/1 var(--font-display);
+  letter-spacing: 0.08em;
+  color: var(--green);
+  flex-shrink: 0;
+}
+
+.jp-ticker-label i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 0 rgba(91, 209, 107, 0.55);
+  animation: pulse-dot 1.6s infinite;
+}
+
+.jp-ticker-scroll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.jp-ticker-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.jp-ticker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 150ms var(--out);
+}
+
+.jp-ticker-chip:hover {
+  border-color: var(--border-hover);
+}
+
+.jp-ticker-team {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.jp-ticker-team.active {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.jp-ticker-ov {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.jp-ticker-sep {
+  color: var(--border-hover);
+}
+
+/* Greeting Row */
+.jp-greeting-band {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.jp-greeting {
+  min-width: 0;
+  flex: 1 1 340px;
+}
+
+.jp-greeting-kicker {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.jp-greeting-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(36px, 5vw, 56px);
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  color: var(--text);
+}
+
+.jp-greeting-dot {
+  color: var(--green);
+}
+
+.jp-greeting-sub {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--text-soft);
+}
+
+.jp-loggedout-ctas {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 767px) {
+  .jp-ticker-inner {
+    padding-inline: 16px;
+  }
+}

@@ -5,6 +5,7 @@ import { api, idOf, matchPath } from '../../api';
 import { notify, notifyError, useAuth } from '../../store';
 import { formatDate, overs, resultText, TeamMark } from '../MatchCard';
 import { EmptyState, Skeleton } from '../ui';
+import './MatchCenter.css';
 
 const tabs = [
   ['live', 'Live'],

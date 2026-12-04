@@ -11,7 +11,6 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Ball, Bat, Brand, Button, LiveBadge } from '../components/ui';
 import { usePrefs } from '../store';
 import './accounts.css';
@@ -49,10 +48,12 @@ function Illustration({ step }) {
             </div>
             <div className="mock-score">
               <LiveBadge />
-              <span>Falcons CC</span>
-              <strong>84/3</strong>
-              <small>9.2 / 12 overs</small>
-              <span className="progress" style={{ '--progress': '77%' }}>
+              <span className="mock-bar mock-bar-sm" />
+              <span className="mock-score-bars">
+                <i className="mock-bar mock-bar-lg" />
+                <i className="mock-bar mock-bar-md" />
+              </span>
+              <span className="progress" style={{ '--progress': '68%' }}>
                 <span />
               </span>
             </div>
@@ -63,7 +64,7 @@ function Illustration({ step }) {
             </div>
           </div>
           <div className="art-label">
-            <Trophy size={16} /> 12-over match
+            <Trophy size={16} /> Local match
           </div>
         </>
       )}
@@ -72,7 +73,7 @@ function Illustration({ step }) {
           <div className="mock-share-icon">
             <Link2 />
           </div>
-          <strong>Falcons vs Tigers</strong>
+          <strong>Match center</strong>
           <LiveBadge />
           <small>justplay / match</small>
           <div className="mock-share-bottom">
@@ -88,7 +89,7 @@ function Illustration({ step }) {
           </div>
           <Bat size={94} />
           <div className="mock-share-bottom">
-            <Heart size={19} /> 142 <CalendarDays size={17} />
+            <Heart size={19} /> <span>Highlights</span> <CalendarDays size={17} />
           </div>
         </div>
       )}
@@ -114,22 +115,13 @@ export default function Welcome() {
           Skip
         </Button>
       </div>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.section
-          key={step}
-          className="welcome-content"
-          initial={{ opacity: 0, x: 15 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -12 }}
-          transition={{ duration: 0.22 }}
-        >
-          <Illustration step={step} />
-          <div className="welcome-copy">
-            <h1>{slides[step].title}</h1>
-            <p>{slides[step].subtitle}</p>
-          </div>
-        </motion.section>
-      </AnimatePresence>
+      <section key={step} className="welcome-content jp-welcome-enter">
+        <Illustration step={step} />
+        <div className="welcome-copy">
+          <h1>{slides[step].title}</h1>
+          <p>{slides[step].subtitle}</p>
+        </div>
+      </section>
       <footer className="welcome-footer">
         <div className="welcome-dots" role="group" aria-label="Onboarding progress">
           {slides.map((slide, index) => (

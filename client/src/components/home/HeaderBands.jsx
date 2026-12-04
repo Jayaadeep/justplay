@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { formatDate } from '../MatchCard';
+import './HeaderBands.css';
 
 export function LiveTicker({ matches = [] }) {
   if (!matches.length) return null;

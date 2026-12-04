@@ -1,0 +1,18 @@
+.discover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+}
+
+.discover-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+}
+
+.discover-card .empty-art {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}

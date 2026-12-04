@@ -1,0 +1,118 @@
+.jp-mc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.jp-mc-header h2 {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.jp-mc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+}
+
+.jp-mc-skeleton {
+  min-height: 156px;
+  border-radius: 20px;
+}
+
+.jp-mc-card {
+  padding: 16px;
+  border-radius: 20px;
+  display: grid;
+  gap: 12px;
+}
+
+.jp-mc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jp-mc-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.jp-mc-comp {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jp-mc-teams {
+  display: grid;
+  gap: 9px;
+}
+
+.jp-mc-team {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+.jp-mc-team.active {
+  color: var(--text);
+}
+
+.jp-mc-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jp-mc-score {
+  font-size: 15px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.jp-mc-score.muted-score {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.jp-mc-ov {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.jp-mc-foot {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.jp-mc-foot.chase,
+.jp-mc-foot.result {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.jp-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green);
+}

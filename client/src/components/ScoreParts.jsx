@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion';
 import { displayName, overText, runRates } from '@just-play/cricket';
 import { AnimatedNumber, Ball, Bat, Chip } from './ui';
 
@@ -28,16 +27,12 @@ export function BallChip({ ball, empty = false }) {
               : 'run'
     : 'empty';
   return (
-    <motion.span
-      className={'ball-chip ball-' + (empty ? 'empty' : tone)}
-      layout="position"
-      initial={ball?.id ? { scale: 0.73, opacity: 0.55 } : false}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={{ type: 'spring', stiffness: 500, damping: 29 }}
+    <span
+      className={'ball-chip ball-' + (empty ? 'empty' : tone) + (ball?.id ? ' ball-chip-pop' : '')}
       title={ball?.commentary || undefined}
     >
       {empty ? '' : text}
-    </motion.span>
+    </span>
   );
 }
 

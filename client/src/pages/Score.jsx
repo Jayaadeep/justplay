@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import {
   Check,
   ChevronLeft,
@@ -47,7 +47,11 @@ import './score.css';
 
 export default function Score() {
   const { id } = useParams();
-  return <ScorePad key={id} id={id} />;
+  return (
+    <MotionConfig reducedMotion="user">
+      <ScorePad key={id} id={id} />
+    </MotionConfig>
+  );
 }
 
 function ScorePad({ id }) {

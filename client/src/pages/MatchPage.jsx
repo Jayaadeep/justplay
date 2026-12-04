@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, MotionConfig } from 'framer-motion';
 import {
   ArrowUpRight,
   Bell,
@@ -58,7 +58,11 @@ const tabNames = ['Live', 'Scorecard', 'Commentary', 'Moments', 'Info'];
 
 export default function MatchPage() {
   const { id } = useParams();
-  return <Viewer key={id} id={id} />;
+  return (
+    <MotionConfig reducedMotion="user">
+      <Viewer key={id} id={id} />
+    </MotionConfig>
+  );
 }
 
 function Viewer({ id }) {

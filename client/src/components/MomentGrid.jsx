@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Play, Video } from 'lucide-react';
 import { Empty } from './ui';
+import './MomentGrid.css';
 
 export const compact = (number = 0) =>
   new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(number);

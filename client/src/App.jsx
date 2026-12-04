@@ -1,6 +1,5 @@
 import { Component, lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { WifiOff } from 'lucide-react';
 import { api } from './api';
 import { BottomTabBar, TopNav } from './components/home/Nav';
@@ -49,17 +48,14 @@ function Layout() {
           </button>
         </div>
       )}
-      <motion.main
+      <main
         id="main-content"
         tabIndex={-1}
         key={location.pathname}
-        className="app-main"
-        initial={reel || focused ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.22 }}
+        className={'app-main' + (reel || focused ? '' : ' jp-main-enter')}
       >
         <Outlet />
-      </motion.main>
+      </main>
       {!focused && <BottomTabBar />}
     </div>
   );
