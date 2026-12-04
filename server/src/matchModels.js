@@ -76,6 +76,7 @@ const matchSchema = new Schema(
     tournamentId: ref('Tournament', { index: true }),
     createdBy: ref('User', { required: true }),
     revision: { type: Number, default: 0 },
+    reminded30m: { type: Boolean, default: false },
     completedAt: Date,
   },
   timestamps,

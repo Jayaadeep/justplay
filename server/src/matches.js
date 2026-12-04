@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import mongoose from 'mongoose';
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth } from './auth.js';
@@ -199,47 +200,82 @@ async function decorateMatches(matches, userId) {
 }
 
 export async function orderedLiveMatches(userId, city = '', limit = 12) {
-  const visibility = userId
-    ? { $or: [{ visibility: 'public' }, { scorers: userId }] }
+  const uidObj = userId ? new mongoose.Types.ObjectId(userId) : null;
+  const visibility = uidObj
+    ? { $or: [{ visibility: 'public' }, { scorers: uidObj }] }
     : { visibility: 'public' };
-  const rows = await withTeams(
-    Match.find({ ...visibility, status: { $in: ['live', 'innings-break'] } }),
-  )
-    .select(shortMatch + ' scorers lineup +shareToken')
-    .sort({ updatedAt: -1 })
-    .limit(40)
-    .lean();
-  const decorated = await decorateMatches(rows, userId);
-  const normCity = (city || '').trim().toLowerCase();
-  const uid = userId ? String(userId) : '';
-  return decorated
-    .map((m, i) => {
-      const raw = rows[i];
-      const inLineup = Boolean(
-        uid &&
-        [...(raw.lineup?.teamA || []), ...(raw.lineup?.teamB || [])].some(
-          (p) => String(p.userId || '') === uid,
-        ),
-      );
-      const priority = m.canScore
-        ? 0
-        : inLineup
-          ? 1
-          : m.watching
-            ? 2
-            : normCity && (m.city || '').trim().toLowerCase() === normCity
-              ? 3
-              : 4;
-      const { lineup: _lineup, ...clean } = m;
-      return { clean, priority, inLineup };
-    })
-    .sort(
-      (a, b) =>
-        a.priority - b.priority ||
-        (b.clean.followersCount || 0) - (a.clean.followersCount || 0) ||
-        new Date(b.clean.updatedAt) - new Date(a.clean.updatedAt),
-    )
-    .slice(0, limit);
+  const watchedIds = uidObj ? await MatchWatch.find({ userId: uidObj }).distinct('matchId') : [];
+  const normCity = (city || '').trim();
+  const cityPattern = normCity ? new RegExp('^' + regexLiteral(normCity) + '$', 'i') : null;
+
+  const pipeline = [
+    { $match: { ...visibility, status: { $in: ['live', 'innings-break'] } } },
+    {
+      $addFields: {
+        priority: uidObj
+          ? {
+              $cond: [
+                { $in: [uidObj, { $ifNull: ['$scorers', []] }] },
+                0,
+                {
+                  $cond: [
+                    {
+                      $or: [
+                        { $in: [uidObj, { $ifNull: ['$lineup.teamA.userId', []] }] },
+                        { $in: [uidObj, { $ifNull: ['$lineup.teamB.userId', []] }] },
+                      ],
+                    },
+                    1,
+                    {
+                      $cond: [
+                        { $in: ['$_id', watchedIds] },
+                        2,
+                        cityPattern
+                          ? {
+                              $cond: [
+                                {
+                                  $regexMatch: {
+                                    input: { $ifNull: ['$city', ''] },
+                                    regex: cityPattern,
+                                  },
+                                },
+                                3,
+                                4,
+                              ],
+                            }
+                          : 4,
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }
+          : cityPattern
+            ? {
+                $cond: [
+                  { $regexMatch: { input: { $ifNull: ['$city', ''] }, regex: cityPattern } },
+                  3,
+                  4,
+                ],
+              }
+            : 4,
+      },
+    },
+    { $sort: { priority: 1, followersCount: -1, updatedAt: -1 } },
+    { $limit: limit },
+  ];
+
+  const rows = await Match.aggregate(pipeline);
+  const populated = await Match.populate(rows, { path: 'teamA teamB', select: teamIdentity });
+  const decorated = await decorateMatches(populated, userId);
+  return decorated.map((m, i) => {
+    const { lineup: _lineup, priority: _prio, ...clean } = m;
+    return {
+      clean,
+      priority: rows[i].priority,
+      inLineup: rows[i].priority === 1,
+    };
+  });
 }
 
 export async function followMatch(req, res, adding) {
@@ -557,12 +593,35 @@ export function matchesRouter({ limiters } = {}) {
     const match = await readMatch(req.params.id, { userId: req.userId });
     if (!owned(match.createdBy, req.userId))
       forbidden('Only the match creator can assign a scorer.');
-    const { userId } = z.object({ userId: id.nullable() }).parse(req.body);
-    if (userId && !(await User.exists({ _id: userId, deletedAt: null })))
+    if (['completed', 'abandoned'].includes(match.status)) {
+      throw new HttpError(409, 'Scorers cannot be changed after a match ends.', 'CONFLICT');
+    }
+    const { userId, action } = z
+      .object({ userId: id, action: z.enum(['add', 'remove']).default('add') })
+      .parse(req.body);
+    if (action === 'remove') {
+      if (owned(userId, match.createdBy)) {
+        throw new HttpError(409, 'The match creator cannot be removed as a scorer.', 'CONFLICT');
+      }
+      const updated = await Match.findByIdAndUpdate(
+        match._id,
+        { $pull: { scorers: userId } },
+        { new: true },
+      )
+        .select('scorers')
+        .lean();
+      return success(res, { scorers: updated?.scorers || [] });
+    }
+    if (!(await User.exists({ _id: userId, deletedAt: null })))
       notFound('We couldn’t find that player.');
-    const scorers = [...new Set([req.userId, userId].filter(Boolean))];
-    await Match.updateOne({ _id: match._id }, { $set: { scorers } });
-    success(res, { scorers });
+    const updated = await Match.findByIdAndUpdate(
+      match._id,
+      { $addToSet: { scorers: userId } },
+      { new: true },
+    )
+      .select('scorers')
+      .lean();
+    success(res, { scorers: updated?.scorers || [] });
   });
   router.post('/:id/watch', l.follow || noop, requireAuth, (req, res) =>
     followMatch(req, res, true),

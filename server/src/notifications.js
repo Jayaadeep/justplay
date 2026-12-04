@@ -41,6 +41,7 @@ const notificationSchema = new Schema(
 );
 notificationSchema.index({ userId: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, read: 1 });
+notificationSchema.index({ userId: 1, actorId: 1, type: 1, createdAt: -1 });
 export const Notification = model('Notification', notificationSchema);
 
 export async function createNotification(app, userId, actorId, type, extra = {}) {
@@ -57,51 +58,65 @@ export async function createNotification(app, userId, actorId, type, extra = {})
   return populated;
 }
 
-async function generateUpcomingReminders(app, userId) {
+export async function dispatchUpcomingReminders(app) {
   const now = new Date();
   const soon = new Date(now.getTime() + 30 * 60000);
-  const watches = await MatchWatch.find({ userId, reminded30m: { $ne: true } })
-    .select('matchId')
-    .lean();
-  const watchedIds = watches.map((w) => w.matchId);
-  const involved = await Match.find({
+  const candidates = await Match.find({
     status: 'upcoming',
+    reminded30m: { $ne: true },
     scheduledAt: { $gte: now, $lte: soon },
-    $or: [
-      { _id: { $in: watchedIds } },
-      { 'lineup.teamA.userId': userId },
-      { 'lineup.teamB.userId': userId },
-    ],
   })
-    .select('_id title teamA teamB createdBy scheduledAt')
-    .populate('teamA teamB', 'shortName name')
+    .select('_id')
     .lean();
-  for (const match of involved) {
-    const exists = await Notification.exists({
-      userId,
+
+  for (const candidate of candidates) {
+    // Atomic claim prevents duplicate reminders across multi-instance deployments.
+    const match = await Match.findOneAndUpdate(
+      { _id: candidate._id, status: 'upcoming', reminded30m: { $ne: true } },
+      { $set: { reminded30m: true } },
+      { new: true },
+    )
+      .select('title teamA teamB createdBy lineup')
+      .populate('teamA teamB', 'shortName name')
+      .lean();
+    if (!match) continue;
+
+    const watchers = await MatchWatch.find({
       matchId: match._id,
-      type: 'match_reminder',
-    });
-    if (!exists) {
-      const label = match.title || `${match.teamA?.shortName} vs ${match.teamB?.shortName}`;
-      await Notification.create({
-        userId,
-        actorId: match.createdBy || userId,
-        type: 'match_reminder',
-        matchId: match._id,
-        message: `${label} starts within 30 minutes`,
-        link: '/match/' + match._id,
-      });
-    }
-    await MatchWatch.updateOne({ userId, matchId: match._id }, { $set: { reminded30m: true } });
+      reminded30m: { $ne: true },
+    }).distinct('userId');
+    await MatchWatch.updateMany({ matchId: match._id }, { $set: { reminded30m: true } });
+
+    const lineupUsers = [...(match.lineup?.teamA || []), ...(match.lineup?.teamB || [])]
+      .map((p) => p.userId)
+      .filter(Boolean);
+    const recipients = [...new Set([...watchers, ...lineupUsers].map(String))];
+    const label = match.title || `${match.teamA?.shortName} vs ${match.teamB?.shortName}`;
+
+    await Promise.allSettled(
+      recipients.map((uid) =>
+        createNotification(app, uid, match.createdBy || uid, 'match_reminder', {
+          matchId: match._id,
+          message: `${label} starts within 30 minutes`,
+          link: '/match/' + match._id,
+        }),
+      ),
+    );
   }
+}
+
+export function startReminderJob(app, { intervalMs = 60 * 1000 } = {}) {
+  const timer = setInterval(() => {
+    dispatchUpcomingReminders(app).catch((err) => console.error('Reminder job failed:', err));
+  }, intervalMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 
 export function notificationsRouter() {
   const router = Router();
   router.get('/', requireAuth, async (req, res) => {
     const { skip, limit } = z.object(paging).parse(req.query);
-    await generateUpcomingReminders(req.app, req.userId).catch(() => {});
     const [items, unreadCount] = await Promise.all([
       Notification.find({ userId: req.userId })
         .sort({ createdAt: -1, _id: -1 })

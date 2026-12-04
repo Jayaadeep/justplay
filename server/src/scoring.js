@@ -267,26 +267,29 @@ export function scoringRouter() {
     commit(req, res, { type: 'end-innings' }),
   );
   router.post('/:id/complete', requireAuth, (req, res) => {
+    const body = req.body || {};
     const action = actionInput.parse(
-      req.body.action ||
-        (req.body.type
-          ? req.body
-          : {
-              ...req.body,
-              type: req.body.resultType === 'tie' ? 'accept-tie' : 'end-match',
-            }),
+      body.action ||
+        (body.type
+          ? body
+          : body.resultType
+            ? {
+                ...body,
+                type: body.resultType === 'tie' ? 'accept-tie' : 'end-match',
+              }
+            : null),
     );
     if (!['accept-tie', 'end-match', 'award'].includes(action.type))
       throw new HttpError(422, 'Choose a valid match result.');
     return commit(req, res, action);
   });
   router.post('/:id/actions', requireAuth, (req, res) =>
-    commit(req, res, actionInput.parse(req.body.action)),
+    commit(req, res, actionInput.parse(req.body?.action)),
   );
   return router;
 }
 
-async function notifyFollowersOnEvent(app, matchId, actorId, result, action) {
+async function notifyFollowersOnEvent(app, matchId, actorId, result) {
   const { game, delivery, before } = result;
   const followers = await MatchWatch.find({ matchId }).distinct('userId');
   if (!followers.length) return;
@@ -318,19 +321,29 @@ async function notifyFollowersOnEvent(app, matchId, actorId, result, action) {
         }),
       ),
     );
+    const inn = game.innings?.at(-1);
+    const bowlerWickets = inn?.bowling?.[delivery.bowlerId]?.wickets || 0;
+    if (bowlerWickets === 5) {
+      await Promise.all(
+        followers.map((uid) =>
+          app.locals.notify?.(uid, actorId, 'match_milestone', {
+            matchId,
+            message: `5-wicket haul! ${title}`,
+            link: '/match/' + matchId,
+          }),
+        ),
+      );
+    }
   } else if (delivery) {
     const inn = game.innings?.at(-1);
     const batterRuns = inn?.batting?.[delivery.batterId]?.runs || 0;
     const prevRuns = batterRuns - (delivery.runsOffBat || 0);
-    const bowlerWickets = inn?.bowling?.[delivery.bowlerId]?.wickets || 0;
     const milestoneMsg =
       prevRuns < 100 && batterRuns >= 100
         ? `Century! ${title}`
         : prevRuns < 50 && batterRuns >= 50
           ? `Half-century! ${title}`
-          : bowlerWickets === 5 && delivery.isWicket
-            ? `5-wicket haul! ${title}`
-            : '';
+          : '';
     if (milestoneMsg) {
       await Promise.all(
         followers.map((uid) =>
@@ -343,18 +356,24 @@ async function notifyFollowersOnEvent(app, matchId, actorId, result, action) {
       );
     }
   }
-  if (!['completed', 'abandoned'].includes(before) && game.status === 'completed') {
+  if (
+    !['completed', 'abandoned'].includes(before) &&
+    ['completed', 'abandoned'].includes(game.status)
+  ) {
+    const endMsg =
+      game.status === 'abandoned'
+        ? `${title} was abandoned`
+        : `${title} finished — view final scorecard`;
     await Promise.all(
       followers.map((uid) =>
         app.locals.notify?.(uid, actorId, 'match_finish', {
           matchId,
-          message: `${title} finished — view final scorecard`,
+          message: endMsg,
           link: '/match/' + matchId,
         }),
       ),
     );
   }
-  void action;
 }
 
 async function commit(req, res, action, code = 200) {

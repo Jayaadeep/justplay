@@ -135,12 +135,12 @@ function Viewer({ id }) {
       watchBusy.current = false;
     }
   }
-  async function assignScorer(playerId) {
+  async function assignScorer(playerId, action = 'add') {
     try {
-      await api(path + '/scorers', { method: 'PATCH', body: { userId: playerId } });
+      await api(path + '/scorers', { method: 'PATCH', body: { userId: playerId, action } });
       setSheet('');
       resource.reload();
-      notify(playerId ? 'Scorer assigned' : 'Extra scorer removed');
+      notify(action === 'remove' ? 'Extra scorer removed' : 'Scorer assigned');
     } catch (error) {
       notifyError(error);
     }
@@ -328,14 +328,17 @@ function Viewer({ id }) {
                   <strong>{match.scorers[1].name}</strong>
                   <small>Assigned scorer</small>
                 </span>
-                <Button variant="ghost" onClick={() => assignScorer(null)}>
+                <Button
+                  variant="ghost"
+                  onClick={() => assignScorer(match.scorers[1]._id, 'remove')}
+                >
                   Remove
                 </Button>
               </div>
             )}
             <PlayerLookup
               exclude={[match.createdBy]}
-              onPick={(person) => assignScorer(person._id)}
+              onPick={(person) => assignScorer(person._id, 'add')}
             />
           </div>
         </Sheet>

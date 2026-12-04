@@ -45,6 +45,8 @@ export default function useScoring(matchId) {
   const current = useRef(null);
   const pending = useRef([]);
   const inFlight = useRef(false);
+  const retryCount = useRef(0);
+  const retryTimer = useRef(null);
   const alive = useRef(false);
 
   const projectPending = useCallback(
@@ -58,11 +60,16 @@ export default function useScoring(matchId) {
 
   const sync = useCallback(async () => {
     if (inFlight.current || !pending.current.length || !navigator.onLine) return;
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
     inFlight.current = true;
     while (pending.current.length && navigator.onLine) {
       try {
         const confirmed = await sendScore(path, pending.current[0]);
         pending.current.shift();
+        retryCount.current = 0;
         await saveQueue(matchId, pending.current);
         let data = confirmed;
         try {
@@ -81,7 +88,20 @@ export default function useScoring(matchId) {
         if (alive.current)
           setState((old) => ({ ...old, data, pending: pending.current.length, conflict: null }));
       } catch (error) {
-        if (!error.response) break;
+        const status = error.response?.status;
+        const transient =
+          !error.response || error.code === 'ECONNABORTED' || status >= 500 || status === 429;
+        if (transient) {
+          const delay = Math.min(30000, 1000 * 2 ** retryCount.current);
+          retryCount.current = Math.min(retryCount.current + 1, 6);
+          if (alive.current && navigator.onLine) {
+            retryTimer.current = setTimeout(() => {
+              retryTimer.current = null;
+              void sync();
+            }, delay);
+          }
+          break;
+        }
         if (alive.current) setState((old) => ({ ...old, conflict: { message: errorText(error) } }));
         break;
       }
@@ -124,16 +144,19 @@ export default function useScoring(matchId) {
     alive.current = true;
     refresh();
     const onOnline = () => {
+      retryCount.current = 0;
       void sync();
     };
     window.addEventListener('online', onOnline);
     return () => {
       alive.current = false;
+      if (retryTimer.current) clearTimeout(retryTimer.current);
       window.removeEventListener('online', onOnline);
     };
   }, [refresh, sync]);
 
   function act(action) {
+    if (!current.current) return null;
     const { game, history } = current.current;
     try {
       if (action.type === 'undo')

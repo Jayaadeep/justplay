@@ -2,6 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { requireAuth } from './auth.js';
+import { fuzzyMatchName } from './claimMatch.js';
 import {
   forbidden,
   HttpError,
@@ -24,17 +25,6 @@ const codeParam = z
   .trim()
   .transform((v) => v.replace(/\s+/g, '').toUpperCase())
   .refine((v) => v.length >= 4 && v.length <= 24, 'Enter a valid match code.');
-
-function fuzzyMatchName(guestName = '', accountName = '') {
-  const g = guestName.trim().toLowerCase();
-  const a = accountName.trim().toLowerCase();
-  if (!g || !a) return false;
-  if (g === a) return true;
-  const gFirst = g.split(/\s+/)[0];
-  const aFirst = a.split(/\s+/)[0];
-  if (aFirst.length >= 2 && (g.startsWith(aFirst) || a.startsWith(gFirst))) return true;
-  return g.includes(aFirst) || a.includes(g);
-}
 
 async function resolveByCode(rawCode, { userId, token } = {}) {
   const clean = codeParam.parse(rawCode);

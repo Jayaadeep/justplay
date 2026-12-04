@@ -5,11 +5,17 @@ import { api, createUuid, errorText } from './api';
 export const useAuth = create((set) => ({
   user: null,
   ready: false,
+  bootError: null,
   async boot() {
+    set({ bootError: null });
     try {
-      set({ user: await api('/users/me') });
-    } catch {
-      set({ user: null });
+      set({ user: await api('/users/me'), bootError: null });
+    } catch (error) {
+      if (error?.response?.status === 401) {
+        set({ user: null, bootError: null });
+      } else {
+        set({ bootError: error });
+      }
     } finally {
       set({ ready: true });
     }

@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { config, isAllowedOrigin, isProduction, root } from './config.js';
 import { adminRouter } from './admin.js';
 import { authRouter, optionalAuth, requireAuth, stubMailer } from './auth.js';
+import { fuzzyMatchName } from './claimMatch.js';
 import { createLimiters } from './limits.js';
 import { deleteMomentMedia, mediaRouter, uploads } from './media.js';
 import { Moment, momentsRouter } from './moments.js';
@@ -69,6 +70,10 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
     }),
   );
   app.use(express.json({ limit: '128kb' }));
+  app.use((req, _res, next) => {
+    req.body ??= {};
+    next();
+  });
   app.use(cookieParser());
   app.use((req, _res, next) => {
     const origin = req.get('origin');
@@ -103,7 +108,14 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
 
   api.use('/stats', statsRouter());
   api.get('/leaderboard', async (req, res) =>
-    success(res, await leaderboard({ ...leaderInput.parse(req.query), userId: req.userId })),
+    success(
+      res,
+      await leaderboard({
+        ...leaderInput.parse(req.query),
+        userId: req.userId,
+        timeZone: req.get('x-time-zone'),
+      }),
+    ),
   );
   api.use('/tournaments', tournamentsRouter());
   api.use('/moments', momentsRouter({ limiters }));
@@ -236,15 +248,20 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
           .select(shortMatch)
           .sort({ scheduledAt: 1 })
           .lean(),
-        MatchPlayerStats.countDocuments({
+        MatchPlayerStats.find({
           isGuest: true,
           isPublic: true,
-          playerName: new RegExp('^' + regexLiteral((user?.name || '').split(/\s+/)[0] || ''), 'i'),
-        }),
+        })
+          .sort({ date: -1 })
+          .limit(80)
+          .select('playerName')
+          .lean(),
       ]);
 
       pendingRequestsCount = pendingCount;
-      claimSuggestionsCount = guestCandidateCount;
+      claimSuggestionsCount = (guestCandidateCount || []).filter((row) =>
+        fuzzyMatchName(row.playerName, user?.name || ''),
+      ).length;
       if (liveScoring) {
         attention = {
           kind: 'resume',

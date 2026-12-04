@@ -142,22 +142,21 @@ export function pointsTable(teams, games) {
       const batting = rows.get(inning.battingTeam);
       const bowling = sides.find((side) => side !== batting);
       if (!batting || !bowling) continue;
+      const bpo = Number(game.ballsPerOver || 6);
       const isAllOut =
         inning.endReason === 'all-out' ||
         inning.wickets >= (game.singleBatting ? game.playersPerSide : game.playersPerSide - 1);
-      const balls = isAllOut ? game.oversPerInnings * 6 : inning.legalBalls;
+      const balls = isAllOut ? game.oversPerInnings * bpo : inning.legalBalls;
       batting.for += inning.runs;
-      batting.ballsFor += balls;
+      batting.ballsFor += balls / bpo;
       bowling.against += inning.runs;
-      bowling.ballsAgainst += balls;
+      bowling.ballsAgainst += balls / bpo;
     }
   }
   return [...rows.values()]
     .map(({ for: runsFor, against, ballsFor, ballsAgainst, ...row }) => ({
       ...row,
-      netRunRate:
-        (ballsFor ? (runsFor * 6) / ballsFor : 0) -
-        (ballsAgainst ? (against * 6) / ballsAgainst : 0),
+      netRunRate: (ballsFor ? runsFor / ballsFor : 0) - (ballsAgainst ? against / ballsAgainst : 0),
     }))
     .sort(
       (a, b) =>
@@ -188,13 +187,50 @@ export function tournamentsRouter() {
       (near && req.userId ? (await User.findById(req.userId).select('city').lean())?.city : '') ||
       '';
 
-    const list = await Tournament.find(filter)
-      .select('name format city startDate endDate registrationOpen teams createdBy matches')
-      .sort({ name: 1, _id: 1 })
-      .skip(skip)
-      .limit(limit * 2)
-      .populate('teams', teamIdentity)
-      .lean();
+    let list;
+    if (near && userCity) {
+      const cityPattern = new RegExp('^' + regexLiteral(userCity.trim()) + '$', 'i');
+      const pipeline = [
+        { $match: filter },
+        {
+          $addFields: {
+            _citySort: {
+              $cond: [
+                { $regexMatch: { input: { $ifNull: ['$city', ''] }, regex: cityPattern } },
+                0,
+                1,
+              ],
+            },
+          },
+        },
+        { $sort: { _citySort: 1, name: 1, _id: 1 } },
+        { $skip: skip },
+        { $limit: limit },
+        {
+          $project: {
+            name: 1,
+            format: 1,
+            city: 1,
+            startDate: 1,
+            endDate: 1,
+            registrationOpen: 1,
+            teams: 1,
+            createdBy: 1,
+          },
+        },
+      ];
+      const raw = await Tournament.aggregate(pipeline);
+      list = await Tournament.populate(raw, { path: 'teams', select: teamIdentity });
+    } else {
+      list = await Tournament.find(filter)
+        .select('name format city startDate endDate registrationOpen teams createdBy')
+        .sort({ name: 1, _id: 1 })
+        .skip(skip)
+        .limit(limit)
+        .populate('teams', teamIdentity)
+        .lean();
+    }
+
     const ids = list.map((item) => item._id);
     const games = ids.length
       ? await Match.find({ tournamentId: { $in: ids }, visibility: 'public' })
@@ -208,7 +244,7 @@ export function tournamentsRouter() {
       byTournament.get(key).push(game.status);
     }
 
-    const enriched = list.map(({ matches: _matches, ...item }) => {
+    const enriched = list.map((item) => {
       const statuses = byTournament.get(String(item._id)) || [];
       const hasLive = statuses.some((s) => ['live', 'innings-break'].includes(s));
       const status = hasLive
@@ -217,29 +253,15 @@ export function tournamentsRouter() {
           ? 'Registration open'
           : 'Upcoming';
       const resolvedCity = item.city || item.teams?.[0]?.city || '';
-      const cityMatch =
-        userCity && resolvedCity.toLowerCase() === userCity.trim().toLowerCase() ? 0 : 1;
-      const rank = hasLive ? 0 : status === 'Registration open' ? 1 : 2;
       return {
         ...item,
         city: resolvedCity,
         status,
         matchesCount: statuses.length,
-        _rank: rank,
-        _city: cityMatch,
       };
     });
 
-    if (near) {
-      enriched.sort(
-        (a, b) => a._city - b._city || a._rank - b._rank || a.name.localeCompare(b.name),
-      );
-    }
-
-    success(
-      res,
-      enriched.slice(0, limit).map(({ _rank, _city, ...item }) => item),
-    );
+    success(res, enriched);
   });
 
   router.post('/', requireAuth, async (req, res) => {
@@ -324,7 +346,9 @@ export function tournamentsRouter() {
       visibility: 'public',
       status: { $in: ['completed', 'abandoned'] },
     })
-      .select('teamA teamB result innings playersPerSide oversPerInnings singleBatting')
+      .select(
+        'teamA teamB result innings playersPerSide oversPerInnings ballsPerOver singleBatting',
+      )
       .lean();
     success(res, pointsTable(tournament.teams, games));
   });
@@ -345,7 +369,7 @@ export function tournamentsRouter() {
 
 async function modifyMatch(req, res, attaching) {
   const tournamentId = id.parse(req.params.id);
-  const matchId = id.parse(attaching ? req.body.matchId : req.params.matchId);
+  const matchId = id.parse(attaching ? req.body?.matchId : req.params.matchId);
   await transact(async (session) => {
     const tournament = await findTournament(tournamentId, session);
     checkOwner(tournament, req.userId);

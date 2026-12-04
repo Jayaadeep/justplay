@@ -394,7 +394,18 @@ async function follow(req, res, adding) {
   } catch (error) {
     if (!adding || error.code !== 11000) throw error;
   }
-  if (adding && changed) await req.app.locals.notify?.(followingId, req.userId, 'follow');
+  if (adding && changed) {
+    const Notification = mongoose.models.Notification;
+    const recent = Notification
+      ? await Notification.exists({
+          userId: followingId,
+          actorId: req.userId,
+          type: 'follow',
+          createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        })
+      : false;
+    if (!recent) await req.app.locals.notify?.(followingId, req.userId, 'follow');
+  }
   const player = await User.findById(followingId).select('followersCount').lean();
   success(res, { following: adding, followersCount: player?.followersCount ?? 0 });
 }

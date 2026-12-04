@@ -42,7 +42,7 @@ export function ShareSheet({ title, url, code, onClose, children }) {
             <Link2 size={16} strokeWidth={2} /> Copy link
           </button>
           <a
-            href={whatsappUrl(title, url)}
+            href={whatsappUrl(title + '\n' + url)}
             target="_blank"
             rel="noreferrer"
             className="jp-btn jp-btn-outline"

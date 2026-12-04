@@ -237,18 +237,76 @@ export async function refreshMatchStats(match, game, session) {
   );
 }
 
-function periodStart(period) {
+function safeTimeZone(tz) {
+  if (!tz) return 'Asia/Kolkata';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz }).format(new Date());
+    return tz;
+  } catch {
+    return 'Asia/Kolkata';
+  }
+}
+
+function zonedMidnightUtc(year, month, day, timeZone) {
+  const approx = new Date(Date.UTC(year, month - 1, day, 0, 0, 0));
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  })
+    .formatToParts(approx)
+    .reduce((acc, p) => {
+      if (p.type !== 'literal') acc[p.type] = Number(p.value);
+      return acc;
+    }, {});
+  const seenUtc = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour === 24 ? 0 : parts.hour,
+    parts.minute,
+    parts.second,
+  );
+  const offsetMs = seenUtc - approx.getTime();
+  return new Date(approx.getTime() - offsetMs);
+}
+
+export function periodStart(period, rawTimeZone) {
+  if (period !== 'week' && period !== 'month') return null;
+  const tz = safeTimeZone(rawTimeZone);
   const now = new Date();
-  if (period === 'week') {
-    const day = now.getDay();
-    const diff = day === 0 ? 6 : day - 1;
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diff, 0, 0, 0, 0);
-    return monday;
-  }
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+    .formatToParts(now)
+    .reduce((acc, p) => {
+      if (p.type !== 'literal') acc[p.type] = p.value;
+      return acc;
+    }, {});
+  const y = Number(parts.year);
+  const m = Number(parts.month);
+  const d = Number(parts.day);
   if (period === 'month') {
-    return new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+    return zonedMidnightUtc(y, m, 1, tz);
   }
-  return null;
+  const weekdays = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 };
+  const diff = weekdays[parts.weekday] ?? 0;
+  const target = new Date(Date.UTC(y, m - 1, d - diff));
+  return zonedMidnightUtc(
+    target.getUTCFullYear(),
+    target.getUTCMonth() + 1,
+    target.getUTCDate(),
+    tz,
+  );
 }
 
 export const leaderInput = z.object({
@@ -262,7 +320,16 @@ export const leaderInput = z.object({
   ...paging,
 });
 
-async function runLeaderboardQuery({ field, period, city, tournamentId, skip, limit, userId }) {
+async function runLeaderboardQuery({
+  field,
+  period,
+  city,
+  tournamentId,
+  skip,
+  limit,
+  userId,
+  timeZone,
+}) {
   const filter = { countsForStats: { $ne: false } };
   if (city) filter.city = city.toLowerCase();
   if (tournamentId) {
@@ -272,7 +339,7 @@ async function runLeaderboardQuery({ field, period, city, tournamentId, skip, li
     filter.oversPerInnings = { $gte: config.leaderboardMinOvers };
     filter.minRegisteredPerSide = { $gte: config.leaderboardMinRegisteredPerSide };
   }
-  const start = periodStart(period);
+  const start = periodStart(period, timeZone);
   if (start) filter.date = { $gte: start };
 
   const sortStage =
@@ -491,7 +558,14 @@ export function statsRouter() {
   });
 
   router.get('/leaderboard', async (req, res) =>
-    success(res, await leaderboard({ ...leaderInput.parse(req.query), userId: req.userId })),
+    success(
+      res,
+      await leaderboard({
+        ...leaderInput.parse(req.query),
+        userId: req.userId,
+        timeZone: req.get('x-time-zone'),
+      }),
+    ),
   );
   return router;
 }

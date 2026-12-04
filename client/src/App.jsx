@@ -28,6 +28,8 @@ const Home = lazy(() => import('./pages/Home'));
 function Layout() {
   const location = useLocation();
   const online = useOnline();
+  const bootError = useAuth((state) => state.bootError);
+  const boot = useAuth((state) => state.boot);
   const reel = /^\/(moments\/?$|moment\/)/.test(location.pathname);
   const focused = /^\/score(\/|$)/.test(location.pathname);
   return (
@@ -36,6 +38,14 @@ function Layout() {
       {!online && (
         <div className="offline-banner" role="status">
           <WifiOff size={15} /> You’re offline. Scoring is saved on your phone.
+        </div>
+      )}
+      {online && bootError && (
+        <div className="offline-banner" role="status">
+          <span>Couldn’t verify your session.</span>
+          <button type="button" className="jp-inline-link" onClick={boot}>
+            Retry
+          </button>
         </div>
       )}
       <motion.main

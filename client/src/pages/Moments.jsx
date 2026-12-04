@@ -427,7 +427,7 @@ function PostMomentSheet({ onClose, onCreated }) {
       setMatchesLoading(true);
       try {
         const [mineList, liveList] = await Promise.all([
-          api('/matches?mine=true&limit=25'),
+          api('/matches?mine=all&limit=25'),
           api('/matches?status=live&limit=10'),
         ]);
         const cutoff = Date.now() - 30 * 86400000;
