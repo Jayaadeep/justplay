@@ -418,9 +418,9 @@ export function FeaturedMatch({
             <Link to={matchPath(full)} className="jp-btn jp-btn-white">
               Full scorecard <ArrowRight size={15} strokeWidth={2} />
             </Link>
-            {full.canScore ? (
+            {!isResult && full.canScore ? (
               <Link to={'/score/' + full._id} className="jp-btn jp-btn-green">
-                Resume scoring
+                {full.status === 'upcoming' ? 'Start scoring' : 'Resume scoring'}
               </Link>
             ) : (
               !isResult && (

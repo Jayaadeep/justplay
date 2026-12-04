@@ -80,9 +80,52 @@ body {
 }
 button,
 input,
-textarea,
-select {
+optgroup,
+select,
+textarea {
   font: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  background-color: transparent;
+  border: 0;
+}
+button,
+[type='button'],
+[type='reset'],
+[type='submit'] {
+  appearance: button;
+  background-image: none;
+}
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+hr {
+  height: 0;
+  color: inherit;
+  border-top: 1px solid var(--border);
+}
+table {
+  text-indent: 0;
+  border-color: inherit;
+  border-collapse: collapse;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
 }
 button,
 a,
@@ -110,8 +153,11 @@ h1,
 h2,
 h3,
 h4,
+h5,
+h6,
 p {
   margin: 0;
+  font-size: inherit;
 }
 h1,
 h2,
@@ -350,7 +396,7 @@ svg.lucide {
   min-height: 44px;
   border-radius: 50%;
 }
-.jp-mobile-search-btn {
+.jp-topnav-right .jp-mobile-search-btn {
   display: inline-flex;
 }
 @media (min-width: 960px) {
@@ -358,7 +404,7 @@ svg.lucide {
   .jp-nav-search-wrap {
     display: flex;
   }
-  .jp-mobile-search-btn {
+  .jp-topnav-right .jp-mobile-search-btn {
     display: none;
   }
 }
