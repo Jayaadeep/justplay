@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -33,7 +33,7 @@ import { Match, MatchRequest, MatchWatch, Team } from './matchModels.js';
 import { User } from './models.js';
 import { claimsRouter, joinRouter, requestsRouter } from './requests.js';
 import { publicFields, usersRouter } from './users.js';
-import { errorHandler, HttpError, indexedSearchIds, notFound, success, text } from './http.js';
+import { errorHandler, HttpError, id, indexedSearchIds, notFound, success, text } from './http.js';
 
 export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !== 'test' } = {}) {
   const app = express();
@@ -283,12 +283,138 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
   api.use('/matches', matchesRouter({ limiters }), scoringRouter());
   api.use((_req, _res) => notFound('That API route doesn’t exist.'));
   app.use('/api/v1', api);
+
   const clientDist = join(root, 'client/dist');
-  if (isProduction && existsSync(join(clientDist, 'index.html'))) {
-    app.use(express.static(clientDist));
-    app.get(/^\/(?!api\/|uploads\/|socket\.io\/).*/, (_req, res) =>
-      res.sendFile(join(clientDist, 'index.html')),
+  const indexHtmlPath = join(clientDist, 'index.html');
+  const templateHtml = existsSync(indexHtmlPath) ? readFileSync(indexHtmlPath, 'utf8') : '';
+  const crawlerAgent =
+    /facebookexternalhit|twitterbot|whatsapp|slackbot|discordbot|telegrambot|linkedinbot|googlebot|bingbot|applebot|embedly|pinterest|vkshare/i;
+  const escapeHtml = (value = '') =>
+    String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  const defaultMeta = {
+    title: 'Just Play · Local cricket',
+    description: 'Score your local cricket matches live and share the moments worth a replay.',
+    image: '/icon.svg',
+  };
+  const renderMetaHtml = ({ title, description, image = '/icon.svg', url }) => {
+    const safeTitle = escapeHtml(title || defaultMeta.title);
+    const safeDesc = escapeHtml(description || defaultMeta.description);
+    const safeImg = escapeHtml(image || defaultMeta.image);
+    const safeUrl = escapeHtml(url || config.publicOrigin);
+    if (templateHtml) {
+      return templateHtml
+        .replace(/<title>[^<]*<\/title>/i, `<title>${safeTitle}</title>`)
+        .replace(
+          /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="description" content="${safeDesc}" />`,
+        )
+        .replace(
+          /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:title" content="${safeTitle}" />`,
+        )
+        .replace(
+          /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:description" content="${safeDesc}" />`,
+        )
+        .replace(
+          /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:image" content="${safeImg}" />`,
+        )
+        .replace(
+          /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="twitter:title" content="${safeTitle}" />`,
+        )
+        .replace(
+          /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="twitter:description" content="${safeDesc}" />`,
+        );
+    }
+    return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>${safeTitle}</title>
+    <meta name="description" content="${safeDesc}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Just Play" />
+    <meta property="og:title" content="${safeTitle}" />
+    <meta property="og:description" content="${safeDesc}" />
+    <meta property="og:image" content="${safeImg}" />
+    <meta property="og:url" content="${safeUrl}" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="${safeTitle}" />
+    <meta name="twitter:description" content="${safeDesc}" />
+  </head>
+  <body></body>
+</html>`;
+  };
+  const shouldServeMeta = (req) =>
+    Boolean(
+      crawlerAgent.test(req.get('user-agent') || '') ||
+      (isProduction && templateHtml && req.accepts('html')),
     );
+
+  app.get('/match/:id', async (req, res, next) => {
+    if (!shouldServeMeta(req)) return next();
+    const parsed = id.safeParse(req.params.id);
+    const url = new URL('/match/' + encodeURIComponent(req.params.id), config.publicOrigin).href;
+    let meta = { ...defaultMeta, url };
+    if (parsed.success) {
+      const match = await Match.findOne({ _id: parsed.data, visibility: 'public' })
+        .populate('teamA teamB', 'name shortName')
+        .select('title teamA teamB venue city oversPerInnings status innings')
+        .lean();
+      if (match) {
+        const matchup =
+          match.title ||
+          `${match.teamA?.shortName || match.teamA?.name || 'Team A'} vs ${match.teamB?.shortName || match.teamB?.name || 'Team B'}`;
+        const latestInnings = match.innings?.at(-1);
+        const scorePart = latestInnings ? ` · ${latestInnings.runs}/${latestInnings.wickets}` : '';
+        meta = {
+          title: `${matchup} · Just Play`,
+          description: `${match.oversPerInnings} overs at ${match.venue}${match.city ? ', ' + match.city : ''}${scorePart}`,
+          image: defaultMeta.image,
+          url,
+        };
+      }
+    }
+    res.type('html').send(renderMetaHtml(meta));
+  });
+
+  app.get('/moment/:id', async (req, res, next) => {
+    if (!shouldServeMeta(req)) return next();
+    const parsed = id.safeParse(req.params.id);
+    const url = new URL('/moment/' + encodeURIComponent(req.params.id), config.publicOrigin).href;
+    let meta = { ...defaultMeta, url };
+    if (parsed.success) {
+      const moment = await Moment.findOne({
+        _id: parsed.data,
+        isHidden: { $ne: true },
+        matchVisibility: { $ne: 'private' },
+      })
+        .populate('userId', 'name')
+        .select('caption thumbnailUrl userId')
+        .lean();
+      if (moment) {
+        meta = {
+          title: `${moment.userId?.name ? moment.userId.name + ' · ' : ''}Cricket Moment · Just Play`,
+          description: moment.caption || 'Watch this cricket highlight on Just Play.',
+          image: moment.thumbnailUrl || defaultMeta.image,
+          url,
+        };
+      }
+    }
+    res.type('html').send(renderMetaHtml(meta));
+  });
+
+  if (isProduction && templateHtml) {
+    app.use(express.static(clientDist));
+    app.get(/^\/(?!api\/|uploads\/|socket\.io\/).*/, (_req, res) => res.sendFile(indexHtmlPath));
   }
   app.use((_req, _res) => notFound());
   app.use(errorHandler);

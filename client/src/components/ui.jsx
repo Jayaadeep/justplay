@@ -506,16 +506,23 @@ export function ToastRegion() {
   );
 }
 
+const confettiPieces = Array.from({ length: 14 }, (_, index) => ({
+  id: 'confetti-' + index,
+  angle: index * 25.7 + 'deg',
+  distance: 44 + (index % 4) * 24 + 'px',
+  delay: (index % 5) * 16 + 'ms',
+}));
+
 export function Confetti({ className = '' }) {
   return (
     <div className={'confetti ' + className} aria-hidden="true">
-      {Array.from({ length: 14 }, (_, index) => (
+      {confettiPieces.map((piece) => (
         <i
-          key={index}
+          key={piece.id}
           style={{
-            '--angle': index * 25.7 + 'deg',
-            '--distance': 44 + (index % 4) * 24 + 'px',
-            '--delay': (index % 5) * 16 + 'ms',
+            '--angle': piece.angle,
+            '--distance': piece.distance,
+            '--delay': piece.delay,
           }}
         />
       ))}

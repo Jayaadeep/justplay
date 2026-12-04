@@ -299,8 +299,11 @@ function Wizard({ existing }) {
         </h2>
         {step === 0 && (
           <div className="team-slots">
-            {teams.map((team, index) => (
-              <div key={index} className="team-slot-wrap">
+            {[
+              { team: teams[0], index: 0, slotId: 'slot-team-a' },
+              { team: teams[1], index: 1, slotId: 'slot-team-b' },
+            ].map(({ team, index, slotId }) => (
+              <div key={slotId} className="team-slot-wrap">
                 {index === 1 && (
                   <IconButton label="Swap teams" className="swap-teams" onClick={swap}>
                     <ArrowDownUp />

@@ -1,0 +1,17 @@
+{
+  "name": "Just Play",
+  "short_name": "Just Play",
+  "description": "Score your local cricket matches live and share the moments worth a replay.",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0A0B0A",
+  "background_color": "#0A0B0A",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

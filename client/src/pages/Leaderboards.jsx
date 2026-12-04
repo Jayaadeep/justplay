@@ -142,8 +142,9 @@ export function Leaderboard({
           {page === 0 && (
             <div className="leader-podium card">
               {podium.map((row, index) => {
-                if (!row) return <div key={index} />;
-                const key = row._id || row.user?._id || `podium-${index}`;
+                const slotNames = ['podium-2nd', 'podium-1st', 'podium-3rd'];
+                if (!row) return <div key={slotNames[index]} />;
+                const key = row._id || row.user?._id || slotNames[index];
                 const cls = 'leader-podium-player rank-' + [2, 1, 3][index];
                 const body = (
                   <>
