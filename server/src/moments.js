@@ -176,13 +176,11 @@ export function momentsRouter({ limiters } = {}) {
   const noop = (_req, _res, next) => next();
   const l = limiters || {};
   async function handleFeed(req, res) {
-    const { matchId, match, token, userId, player, tab, category, saved, cursor, limit } = z
+    const { matchId, token, userId, tab, category, saved, cursor, limit } = z
       .object({
         matchId: id.optional(),
-        match: id.optional(),
         token: z.string().max(64).optional(),
         userId: id.optional(),
-        player: id.optional(),
         tab: z.enum(['for-you', 'following', 'near']).optional(),
         category: z.enum(momentCategories).optional(),
         saved: z.enum(['true']).optional(),
@@ -190,16 +188,14 @@ export function momentsRouter({ limiters } = {}) {
         limit: z.coerce.number().int().min(1).max(50).default(20),
       })
       .parse(req.query);
-    const targetMatch = matchId || match;
-    const targetUser = userId || player;
-    if (targetMatch) await readMatch(targetMatch, { userId: req.userId, token });
+    if (matchId) await readMatch(matchId, { userId: req.userId, token });
     if (saved === 'true' && !req.userId)
       return success(res, { items: [], hasMore: false, nextCursor: null });
     if (tab === 'following' && !req.userId)
       return success(res, { items: [], hasMore: false, nextCursor: null });
 
     const conditions = [{ isHidden: { $ne: true } }];
-    if (!targetMatch) {
+    if (!matchId) {
       if (req.userId) {
         const scoredIds = await Match.find({ scorers: req.userId }).distinct('_id');
         conditions.push({
@@ -212,8 +208,8 @@ export function momentsRouter({ limiters } = {}) {
         conditions.push({ matchVisibility: { $ne: 'private' } });
       }
     }
-    if (targetMatch) conditions.push({ matchId: targetMatch });
-    if (targetUser) conditions.push({ userId: targetUser });
+    if (matchId) conditions.push({ matchId });
+    if (userId) conditions.push({ userId });
     if (category) conditions.push({ category });
     if (saved === 'true') {
       const savedIds = await MomentSave.find({ userId: req.userId }).distinct('momentId');
@@ -290,7 +286,6 @@ export function momentsRouter({ limiters } = {}) {
     success(res, { items, hasMore, nextCursor });
   }
 
-  router.get('/feed', handleFeed);
   router.get('/', handleFeed);
 
   router.get('/:id', async (req, res) => {

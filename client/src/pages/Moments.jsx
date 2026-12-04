@@ -817,8 +817,8 @@ export default function Moments({ mode = 'feed' }) {
   const user = useAuth((state) => state.user);
 
   const tab = feedTabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'for-you';
-  const matchFilter = params.get('match') || params.get('matchId') || '';
-  const playerFilter = params.get('player') || params.get('userId') || '';
+  const matchFilter = params.get('matchId') || '';
+  const playerFilter = params.get('userId') || '';
 
   const [items, setItems] = useState([]);
   const [hasMore, setHasMore] = useState(false);
@@ -853,8 +853,8 @@ export default function Moments({ mode = 'feed' }) {
           limit: '10',
         });
         if (cursorParam) query.set('cursor', cursorParam);
-        if (matchFilter) query.set('match', matchFilter);
-        if (playerFilter) query.set('player', playerFilter);
+        if (matchFilter) query.set('matchId', matchFilter);
+        if (playerFilter) query.set('userId', playerFilter);
         const res = await api('/moments?' + query);
         setItems((prev) => (append ? [...prev, ...(res.items || [])] : res.items || []));
         setHasMore(Boolean(res.hasMore));

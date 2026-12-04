@@ -439,9 +439,6 @@ async function commit(req, res, action, code = 200) {
     void notifyFollowersOnEvent(req.app, matchId, req.userId, result).catch((err) =>
       console.error('Follower notification failed:', err),
     );
-    Promise.resolve(req.app.locals.matchChanged?.(matchId, result, action)).catch((err) =>
-      console.error('Match follow-up failed:', err),
-    );
   }
   const full = req.query.full === '1';
   const payload = full

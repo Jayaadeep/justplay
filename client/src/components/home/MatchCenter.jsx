@@ -64,7 +64,7 @@ export function MatchCenterCard({ match }) {
     const next = !reminded;
     setWatching(next);
     try {
-      await api('/follow/match/' + match._id, { method: next ? 'POST' : 'DELETE' });
+      await api('/matches/' + match._id + '/watch', { method: next ? 'POST' : 'DELETE' });
       notify(next ? 'Reminder set' : 'Reminder removed');
     } catch (err) {
       setWatching(!next);
@@ -143,7 +143,6 @@ export function MatchCenter({
     upcoming: counts?.upcoming || 0,
     completed: counts?.completed || 0,
   };
-  const showInternational = Boolean(counts?.hasInternational);
 
   const emptyConfig =
     scope !== 'all'
@@ -158,13 +157,13 @@ export function MatchCenter({
             icon: Radio,
             title: 'No live matches — Score a match',
             action: 'Score a match',
-            to: '/score/new',
+            to: '/score',
           },
           upcoming: {
             icon: CalendarDays,
             title: 'Nothing scheduled — Schedule a match',
             action: 'Schedule a match',
-            to: '/score/new?schedule=1',
+            to: '/score?schedule=1',
           },
           completed: {
             icon: CheckCircle2,
@@ -221,15 +220,6 @@ export function MatchCenter({
         >
           My matches
         </button>
-        {showInternational && (
-          <button
-            type="button"
-            className={'jp-filter-chip ' + (scope === 'intl' ? 'active' : '')}
-            onClick={() => onScope('intl')}
-          >
-            International
-          </button>
-        )}
       </div>
 
       {loading ? (

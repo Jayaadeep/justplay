@@ -1,6 +1,5 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
   const config = loadEnv(mode, process.cwd(), '');
@@ -11,7 +10,7 @@ export default defineConfig(({ mode }) => {
     '/socket.io': { target, ws: true, changeOrigin: false },
   };
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react()],
     // The React plugin can resolve the newer Vite installed by Vitest.
     esbuild: { jsx: 'automatic' },
     server: { host: '0.0.0.0', port: 5173, strictPort: true, proxy },

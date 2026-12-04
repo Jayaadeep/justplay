@@ -121,7 +121,7 @@ export function Greeting({ user, attention, liveCount = 0, nearMeCount = 0 }) {
     attentionNode = (
       <p className="jp-greeting-sub">
         No matches live right now —{' '}
-        <Link to="/score/new" className="jp-inline-link">
+        <Link to="/score" className="jp-inline-link">
           start one
         </Link>
       </p>

@@ -371,4 +371,18 @@ describe('Phase 2 bug fixes', () => {
     expect(utc).toBeInstanceOf(Date);
     expect(utc.getTime() - ist.getTime()).toBe(5.5 * 3600 * 1000);
   });
+
+  it('removes legacy duplicate routes and handles near filter cleanly when city is absent', async () => {
+    await owner.post(`${base}/follow/match/${teamA._id}`).expect(404);
+    await owner.get(`${base}/stats/leaderboard`).expect(404);
+    await owner.get(`${base}/users/profile/${ownerUser._id}`).expect(404);
+
+    const noCityMatches = (await request(app).get(`${base}/matches?filter=near`).expect(200)).body
+      .data;
+    expect(noCityMatches).toEqual([]);
+
+    const noCityBoard = (await request(app).get(`${base}/leaderboard?scope=near`).expect(200)).body
+      .data;
+    expect(noCityBoard.items).toEqual([]);
+  });
 });

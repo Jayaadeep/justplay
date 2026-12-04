@@ -74,13 +74,13 @@ describe('account and profile API', () => {
     for (const username of ['search', 'abcdef0123456789abcdef01']) {
       await browser.patch('/api/v1/users/me').send({ username }).expect(200);
       const result = await request(app)
-        .get('/api/v1/users/profile/' + username)
+        .get('/api/v1/users/' + username)
         .expect(200);
       expect(result.body.data).toMatchObject({ _id: user._id, username });
       expect(result.body.data.email).toBeUndefined();
     }
     await request(app)
-      .get('/api/v1/users/profile/' + user._id)
+      .get('/api/v1/users/' + user._id)
       .expect(200);
   });
 
@@ -139,7 +139,7 @@ describe('account and profile API', () => {
       .set('Origin', 'https://outside.example')
       .send({ name: 'Test' })
       .expect(403);
-    const profilePath = '/api/v1/users/profile/' + user._id;
+    const profilePath = '/api/v1/users/' + user._id;
     const followPath = '/api/v1/users/' + user._id + '/follow';
     await phone.post(followPath).expect(200);
     const duplicate = await phone.post(followPath).expect(200);

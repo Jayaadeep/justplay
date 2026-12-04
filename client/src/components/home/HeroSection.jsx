@@ -132,7 +132,7 @@ export function FeaturedMatch({
           title="No live matches right now"
           detail="Start scoring and your match appears here for everyone."
           action="Score a match"
-          to="/score/new"
+          to="/score"
           secondaryAction="Browse results"
           onSecondary={onBrowseResults}
         />
@@ -165,7 +165,7 @@ export function FeaturedMatch({
     setFollowingOverride(next);
     setFollowersDelta((d) => d + (next ? 1 : -1));
     try {
-      await api('/follow/match/' + full._id, { method: next ? 'POST' : 'DELETE' });
+      await api('/matches/' + full._id + '/watch', { method: next ? 'POST' : 'DELETE' });
     } catch (err) {
       setFollowingOverride(!next);
       setFollowersDelta((d) => d + (next ? -1 : 1));
@@ -435,7 +435,7 @@ export function FeaturedMatch({
               )
             )}
             {momentsCount > 0 && (
-              <Link to={'/moments?match=' + full._id} className="jp-btn jp-btn-outline">
+              <Link to={'/moments?matchId=' + full._id} className="jp-btn jp-btn-outline">
                 <Clapperboard size={15} strokeWidth={2} /> Moments from this match
               </Link>
             )}
@@ -470,7 +470,7 @@ export function ActionPanel({ onJoinCode }) {
 
   return (
     <aside className="jp-action-panel" aria-label="Quick actions">
-      <Link to="/score/new" className="jp-score-cta card-link">
+      <Link to="/score" className="jp-score-cta card-link">
         <div className="jp-score-cta-top">
           <span className="jp-score-plus" aria-hidden="true">
             <Plus size={20} strokeWidth={2.4} />
@@ -513,7 +513,7 @@ export function ActionPanel({ onJoinCode }) {
       </div>
 
       <div className="jp-mini-actions">
-        <Link to="/score/new?schedule=1" className="card card-link jp-mini-action">
+        <Link to="/score?schedule=1" className="card card-link jp-mini-action">
           <CalendarDays size={17} strokeWidth={2} />
           <strong>Schedule a match</strong>
           <small>Plan upcoming fixtures</small>

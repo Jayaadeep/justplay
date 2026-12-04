@@ -332,7 +332,7 @@ it('recomputes public player totals, standings and tournament leaderboard after 
     .expect(200);
   expect(standings.body.data[0]).toMatchObject({ wins: 1, points: 2, netRunRate: 30 });
   const leaderboard = await request(app)
-    .get(base + '/tournaments/' + tournament._id + '/leaderboard?metric=sixes')
+    .get(base + '/tournaments/' + tournament._id + '/leaderboard?stat=sixes')
     .expect(200);
   expect(leaderboard.body.data.items[0]).toMatchObject({ value: 1, user: { _id: ownerId } });
 });
@@ -413,7 +413,7 @@ it('supports single batting setup, scoring without keeper, and bowler change on 
 
 it('creates, views, likes, saves, comments, edits, reports, and deletes Moments', async () => {
   const emptyFeed = await request(app)
-    .get(base + '/moments/feed')
+    .get(base + '/moments')
     .expect(200);
   expect(emptyFeed.body.data.items).toEqual([]);
   const created = (
@@ -451,7 +451,7 @@ it('creates, views, likes, saves, comments, edits, reports, and deletes Moments'
   const saved = (await friend.post(base + '/moments/' + created._id + '/save').expect(200)).body
     .data;
   expect(saved).toMatchObject({ saved: true, savesCount: 1 });
-  const savedFeed = (await friend.get(base + '/moments/feed?saved=true').expect(200)).body.data;
+  const savedFeed = (await friend.get(base + '/moments?saved=true').expect(200)).body.data;
   expect(savedFeed.items).toHaveLength(1);
   const commented = (
     await friend
@@ -489,8 +489,8 @@ it('returns real home summary, personal stats, leaderboard, join codes, requests
     live: expect.any(Number),
     upcoming: expect.any(Number),
     completed: expect.any(Number),
-    hasInternational: false,
   });
+  expect(counts.hasInternational).toBeUndefined();
 
   const homeData = (await owner.get(base + '/home').expect(200)).body.data;
   expect(homeData).toMatchObject({

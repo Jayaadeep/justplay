@@ -99,7 +99,7 @@ function Viewer({ id }) {
   const tab = tabNames.find((item) => item.toLowerCase() === parameters.get('tab')) || 'Live';
   const moments = useResource(
     tab === 'Moments'
-      ? '/moments/feed?' + new URLSearchParams({ matchId: id, ...(token && { token }), limit: 24 })
+      ? '/moments?' + new URLSearchParams({ matchId: id, ...(token && { token }), limit: 24 })
       : null,
   );
   const completed = Boolean(game?.result && ['completed', 'abandoned'].includes(status));
@@ -133,7 +133,7 @@ function Viewer({ id }) {
     const previous = watching ?? match.watching;
     setWatching(!previous);
     try {
-      await api('/follow/match/' + id, { method: previous ? 'DELETE' : 'POST' });
+      await api('/matches/' + id + '/watch', { method: previous ? 'DELETE' : 'POST' });
       notify(previous ? 'Match reminder removed' : 'You’re following this match');
     } catch (error) {
       setWatching(previous);

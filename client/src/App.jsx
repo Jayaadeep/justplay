@@ -1,10 +1,10 @@
-import { Component, lazy, Suspense, useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { WifiOff } from 'lucide-react';
 import { api } from './api';
 import { BottomTabBar, TopNav } from './components/home/Nav';
-import { Brand, ErrorState, PageSkeleton, ToastRegion } from './components/ui';
+import { ErrorState, PageSkeleton, ToastRegion } from './components/ui';
 import { useOnline } from './hooks';
 import { liveSocket, refreshSocketAuth } from './realtime';
 import { useAuth, usePrefs, useUI } from './store';
@@ -102,9 +102,6 @@ export default function App() {
   const location = useLocation();
   const theme = usePrefs((state) => state.theme);
   const boot = useAuth((state) => state.boot);
-  const [splash, setSplash] = useState(
-    () => location.pathname === '/' && !sessionStorage.getItem('jp-splash'),
-  );
   useEffect(() => {
     boot();
   }, [boot]);
@@ -124,16 +121,8 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
-  useEffect(() => {
-    if (!splash) return;
-    const timer = setTimeout(() => {
-      sessionStorage.setItem('jp-splash', '1');
-      setSplash(false);
-    }, 730);
-    return () => clearTimeout(timer);
-  }, [splash]);
 
-  const welcome = usePrefs((state) => state.onboarding);
+  const welcome = usePrefs((state) => state.onboardingDone);
   const ready = useAuth((state) => state.ready);
   const user = useAuth((state) => state.user);
   const setUnread = useUI((state) => state.setUnread);
@@ -193,13 +182,7 @@ export default function App() {
           <Route element={<Layout />}>
             <Route
               index
-              element={
-                ready && !welcome && !user && !splash ? (
-                  <Navigate to="/welcome" replace />
-                ) : (
-                  <Home />
-                )
-              }
+              element={ready && !welcome && !user ? <Navigate to="/welcome" replace /> : <Home />}
             />
             <Route path="/matches" element={<Matches />} />
             <Route path="/match/:id" element={<MatchPage />} />
@@ -238,14 +221,6 @@ export default function App() {
               }
             />
             <Route
-              path="/score/new"
-              element={
-                <RequireUser>
-                  <MatchWizard />
-                </RequireUser>
-              }
-            />
-            <Route
               path="/score/:id"
               element={
                 <RequireUser>
@@ -276,12 +251,6 @@ export default function App() {
         </Routes>
       </Suspense>
       <ToastRegion />
-      {splash && (
-        <div className="splash" role="status" aria-label="Just Play is loading">
-          <Brand markOnly />
-          <div className="splash-progress" />
-        </div>
-      )}
     </AppBoundary>
   );
 }

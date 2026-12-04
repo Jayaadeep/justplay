@@ -380,7 +380,7 @@ export function TopPerformers({
       ) : (
         <div className="jp-side-empty">
           <p>No completed match stats in this period yet.</p>
-          <Link to="/score/new" className="jp-text-link">
+          <Link to="/score" className="jp-text-link">
             Score a match →
           </Link>
         </div>
@@ -452,7 +452,7 @@ export function YourStats({ stats, range, onRange, user, loading, error, onRetry
         <div className="jp-side-empty">
           <p>No recorded matches yet.</p>
           <div className="jp-side-empty-actions">
-            <Link to="/score/new" className="jp-text-link">
+            <Link to="/score" className="jp-text-link">
               Score a match
             </Link>
             <Link to="/matches" className="jp-text-link">

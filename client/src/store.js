@@ -43,10 +43,10 @@ export const usePrefs = create(
   persist(
     (set) => ({
       theme: 'system',
-      onboarding: false,
+      onboardingDone: false,
       searchHistory: [],
       setTheme: (theme) => set({ theme }),
-      finishOnboarding: () => set({ onboarding: true }),
+      finishOnboarding: () => set({ onboardingDone: true }),
       rememberSearch: (query) =>
         set((state) => ({
           searchHistory: [query, ...state.searchHistory.filter((value) => value !== query)].slice(

@@ -1,13 +1,13 @@
 :root {
   color-scheme: dark;
   font-family:
-    'Inter',
     'Inter Variable',
+    'Inter',
     -apple-system,
     BlinkMacSystemFont,
     sans-serif;
-  --font-display: 'Space Grotesk', 'Inter Tight Variable', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-display: 'Space Grotesk Variable', 'Space Grotesk', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   --bg: #0a0b0a;
   --bg-sunken: #0e100e;
   --surface: #121412;
@@ -67,7 +67,9 @@
   --amber-text: #8a4d00;
   --bar: rgb(255 255 255 / 90%);
 }
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 body {
@@ -1426,41 +1428,6 @@ a.chip {
   to {
     transform: rotate(var(--angle)) translateY(var(--distance)) rotate(85deg);
     opacity: 0;
-  }
-}
-.splash {
-  position: fixed;
-  z-index: 100;
-  inset: 0;
-  background: #0a0a0a;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 24px;
-}
-.splash .brand-mark {
-  width: 78px;
-  height: 78px;
-  animation: splash-in 600ms var(--out) both;
-}
-.splash-progress {
-  width: 66px;
-  height: 2px;
-  background: var(--green);
-  border-radius: 99px;
-  transform-origin: left;
-  animation: splash-progress 560ms var(--out) both;
-}
-@keyframes splash-in {
-  from {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-}
-@keyframes splash-progress {
-  from {
-    opacity: 0;
-    transform: scaleX(0);
   }
 }
 .list-row {

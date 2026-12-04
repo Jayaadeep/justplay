@@ -320,23 +320,28 @@ export function usersRouter({ limiters } = {}) {
     success(res);
   });
 
-  router.get('/search', l.search || noop, async (req, res) => {
-    const { q, skip, limit } = z.object({ q: text(80, 1), ...paging }).parse(req.query);
-    const clean = q.replace(/^@/, '').trim();
-    const matchedIds = await indexedSearchIds(User, ['name', 'username', 'city'], clean, {
-      deletedAt: null,
-    });
-    const users = matchedIds.length
-      ? await User.find({ _id: { $in: matchedIds }, deletedAt: null })
-          .select(publicFields)
-          .sort({ name: 1, _id: 1 })
-          .skip(skip)
-          .limit(limit)
-          .lean()
-      : [];
-    success(res, users);
-  });
-  router.get(['/profile/:id', '/:id'], async (req, res) => {
+  router.get(
+    '/search',
+    (req, _res, next) => (req.query.q === undefined ? next('route') : next()),
+    l.search || noop,
+    async (req, res) => {
+      const { q, skip, limit } = z.object({ q: text(80, 1), ...paging }).parse(req.query);
+      const clean = q.replace(/^@/, '').trim();
+      const matchedIds = await indexedSearchIds(User, ['name', 'username', 'city'], clean, {
+        deletedAt: null,
+      });
+      const users = matchedIds.length
+        ? await User.find({ _id: { $in: matchedIds }, deletedAt: null })
+            .select(publicFields)
+            .sort({ name: 1, _id: 1 })
+            .skip(skip)
+            .limit(limit)
+            .lean()
+        : [];
+      success(res, users);
+    },
+  );
+  router.get('/:id', async (req, res) => {
     const identifier = text(28, 1).parse(req.params.id);
     const lookup = id.safeParse(identifier);
     const byId =
@@ -353,9 +358,10 @@ export function usersRouter({ limiters } = {}) {
     );
     success(res, { ...publicUser(user), following });
   });
-  router.get('/:id/:list', async (req, res) => {
+  router.get('/:id/:list', async (req, res, next) => {
+    if (!['followers', 'following'].includes(req.params.list)) return next('route');
     const userId = id.parse(req.params.id);
-    const direction = z.enum(['followers', 'following']).parse(req.params.list);
+    const direction = req.params.list;
     const { skip, limit } = z.object(paging).parse(req.query);
     const [field, relation] =
       direction === 'followers' ? ['followingId', 'followerId'] : ['followerId', 'followingId'];

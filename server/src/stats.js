@@ -310,7 +310,6 @@ export function periodStart(period, rawTimeZone) {
 }
 
 export const leaderInput = z.object({
-  metric: z.enum(['runs', 'wickets', 'sixes']).optional(),
   stat: z.enum(['runs', 'wickets', 'sixes']).optional(),
   period: z.enum(['week', 'month', 'all']).default('all'),
   scope: z.enum(['near', 'all']).optional(),
@@ -542,9 +541,12 @@ async function runLeaderboardQuery({
 }
 
 export async function leaderboard(options) {
-  const field = options.stat || options.metric || 'runs';
+  const field = options.stat || 'runs';
+  const period = options.period || 'all';
+  if (options.scope === 'near' && !options.city?.trim()) {
+    return { items: [], hasMore: false, me: null, actualPeriod: period };
+  }
   const city = options.scope === 'all' ? undefined : options.city;
-  let period = options.period || 'all';
   let result = await runLeaderboardQuery({ ...options, field, city, period });
   if (options.autoFallback === 'true' && !result.items.length && period === 'week') {
     const monthRes = await runLeaderboardQuery({ ...options, field, city, period: 'month' });
@@ -639,15 +641,5 @@ export function statsRouter() {
     });
   });
 
-  router.get('/leaderboard', async (req, res) =>
-    success(
-      res,
-      await leaderboard({
-        ...leaderInput.parse(req.query),
-        userId: req.userId,
-        timeZone: req.get('x-time-zone'),
-      }),
-    ),
-  );
   return router;
 }

@@ -88,7 +88,7 @@ export default function Profile({ mode = 'view' }) {
 }
 
 function PlayerProfile({ identifier, user }) {
-  const profile = useResource('/users/profile/' + encodeURIComponent(identifier));
+  const profile = useResource('/users/' + encodeURIComponent(identifier));
   if (profile.error)
     return (
       <div className="page page-narrow">
@@ -240,7 +240,7 @@ function ProfileView({ player, own, user, onFollow }) {
 }
 
 function ProfileMoments({ playerId, own = false }) {
-  const moments = useResource('/moments/feed?userId=' + encodeURIComponent(playerId) + '&limit=24');
+  const moments = useResource('/moments?userId=' + encodeURIComponent(playerId) + '&limit=24');
   if (moments.pending && !moments.data) return <PageSkeleton />;
   if (moments.error) return <ErrorState error={moments.error} retry={moments.reload} />;
   return (

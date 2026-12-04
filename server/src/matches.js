@@ -303,6 +303,23 @@ export async function followMatch(req, res, adding) {
   success(res, { watching: adding, followersCount: latest?.followersCount ?? 0 });
 }
 
+export async function matchCounts(visibility, city = '') {
+  const cleanCity = city.trim();
+  const [live, upcoming, completed, nearMeLive] = await Promise.all([
+    Match.countDocuments({ ...visibility, status: { $in: ['live', 'innings-break'] } }),
+    Match.countDocuments({ ...visibility, status: 'upcoming' }),
+    Match.countDocuments({ ...visibility, status: { $in: ['completed', 'abandoned'] } }),
+    cleanCity
+      ? Match.countDocuments({
+          ...visibility,
+          status: { $in: ['live', 'innings-break'] },
+          city: new RegExp('^' + regexLiteral(cleanCity) + '$', 'i'),
+        })
+      : Promise.resolve(0),
+  ]);
+  return { live, upcoming, completed, nearMeLive };
+}
+
 export function matchesRouter({ limiters } = {}) {
   const router = Router();
   const noop = (_req, _res, next) => next();
@@ -312,19 +329,7 @@ export function matchesRouter({ limiters } = {}) {
     const visibility = req.userId
       ? { $or: [{ visibility: 'public' }, { scorers: req.userId }] }
       : { visibility: 'public' };
-    const [live, upcoming, completed, nearMeLive] = await Promise.all([
-      Match.countDocuments({ ...visibility, status: { $in: ['live', 'innings-break'] } }),
-      Match.countDocuments({ ...visibility, status: 'upcoming' }),
-      Match.countDocuments({ ...visibility, status: { $in: ['completed', 'abandoned'] } }),
-      city
-        ? Match.countDocuments({
-            ...visibility,
-            status: { $in: ['live', 'innings-break'] },
-            city: new RegExp('^' + regexLiteral(city) + '$', 'i'),
-          })
-        : Promise.resolve(0),
-    ]);
-    success(res, { live, upcoming, completed, nearMeLive, hasInternational: false });
+    success(res, await matchCounts(visibility, city || ''));
   });
 
   router.get('/live', async (req, res) => {
@@ -385,8 +390,8 @@ export function matchesRouter({ limiters } = {}) {
       if (city || filterMode === 'near') {
         const targetCity =
           city || (req.userId ? (await User.findById(req.userId).select('city').lean())?.city : '');
-        if (targetCity)
-          filters.push({ city: new RegExp('^' + regexLiteral(targetCity) + '$', 'i') });
+        if (!targetCity) return success(res, []);
+        filters.push({ city: new RegExp('^' + regexLiteral(targetCity) + '$', 'i') });
       }
       if (q) {
         const upper = q.trim().toUpperCase();

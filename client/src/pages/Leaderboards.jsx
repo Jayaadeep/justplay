@@ -57,7 +57,6 @@ export function Leaderboard({
   const path = tournamentId ? '/tournaments/' + tournamentId + '/leaderboard' : '/leaderboard';
   const query = new URLSearchParams({
     stat: metric,
-    metric,
     period,
     autoFallback: 'false',
     limit: 18,

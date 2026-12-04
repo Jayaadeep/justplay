@@ -7,7 +7,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { config, isAllowedOrigin, isProduction, root } from './config.js';
 import { adminRouter } from './admin.js';
-import { authRouter, optionalAuth, requireAuth, stubMailer } from './auth.js';
+import { authRouter, optionalAuth, stubMailer } from './auth.js';
 import { fuzzyMatchName } from './claimMatch.js';
 import { createLimiters } from './limits.js';
 import { deleteMomentMedia, mediaRouter, uploads } from './media.js';
@@ -23,7 +23,7 @@ import {
 import { teamsRouter } from './teams.js';
 import { loadGame, scoringRouter } from './scoring.js';
 import {
-  followMatch,
+  matchCounts,
   matchesRouter,
   orderedLiveMatches,
   shortMatch,
@@ -33,15 +33,7 @@ import { Match, MatchRequest, MatchWatch, Team } from './matchModels.js';
 import { User } from './models.js';
 import { claimsRouter, joinRouter, requestsRouter } from './requests.js';
 import { publicFields, usersRouter } from './users.js';
-import {
-  errorHandler,
-  HttpError,
-  indexedSearchIds,
-  notFound,
-  regexLiteral,
-  success,
-  text,
-} from './http.js';
+import { errorHandler, HttpError, indexedSearchIds, notFound, success, text } from './http.js';
 
 export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !== 'test' } = {}) {
   const app = express();
@@ -132,12 +124,6 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
   api.use('/requests', requestsRouter({ limiters }));
   api.use('/claims', claimsRouter({ limiters }));
   api.use('/admin', adminRouter());
-  api.post('/follow/match/:id', limiters.follow, requireAuth, (req, res) =>
-    followMatch(req, res, true),
-  );
-  api.delete('/follow/match/:id', limiters.follow, requireAuth, (req, res) =>
-    followMatch(req, res, false),
-  );
 
   api.get('/search', limiters.search, async (req, res) => {
     const q = text(80, 2).parse(req.query.q || '');
@@ -187,23 +173,11 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
       ? { $or: [{ visibility: 'public' }, { scorers: req.userId }] }
       : { visibility: 'public' };
 
-    const [liveOrdered, countsTuple] = await Promise.all([
+    const [liveOrdered, counts] = await Promise.all([
       orderedLiveMatches(req.userId, city, 12),
-      Promise.all([
-        Match.countDocuments({ ...visibility, status: { $in: ['live', 'innings-break'] } }),
-        Match.countDocuments({ ...visibility, status: 'upcoming' }),
-        Match.countDocuments({ ...visibility, status: { $in: ['completed', 'abandoned'] } }),
-        city
-          ? Match.countDocuments({
-              ...visibility,
-              status: { $in: ['live', 'innings-break'] },
-              city: new RegExp('^' + regexLiteral(city) + '$', 'i'),
-            })
-          : Promise.resolve(0),
-      ]),
+      matchCounts(visibility, city),
     ]);
 
-    const [liveCount, upcomingCount, completedCount, nearMeLiveCount] = countsTuple;
     let featuredMatch = liveOrdered[0]?.clean || null;
     let featuredMode = featuredMatch ? 'live' : 'empty';
 
@@ -300,13 +274,7 @@ export function createApp({ mailer = stubMailer, limits = process.env.NODE_ENV !
       attention,
       featured: featuredMatch ? { mode: featuredMode, id: featuredMatch._id } : null,
       liveTicker: liveOrdered.map((x) => x.clean),
-      counts: {
-        live: liveCount,
-        upcoming: upcomingCount,
-        completed: completedCount,
-        nearMeLive: nearMeLiveCount,
-        hasInternational: false,
-      },
+      counts,
       pendingRequestsCount,
       claimSuggestionsCount,
     });
