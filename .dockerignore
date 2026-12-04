@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+.local
+**/.local
+.env
+**/.env
+.env.*
+**/.env.*
+client/dist
+**/dist
+coverage
+**/coverage
+.git
