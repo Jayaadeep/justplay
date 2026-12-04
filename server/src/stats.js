@@ -645,3 +645,18 @@ export function statsRouter() {
 
   return router;
 }
+
+export function leaderboardRouter() {
+  const router = Router();
+  router.get('/', async (req, res) =>
+    success(
+      res,
+      await leaderboard({
+        ...leaderInput.parse(req.query),
+        userId: req.userId,
+        timeZone: req.get('x-time-zone'),
+      }),
+    ),
+  );
+  return router;
+}

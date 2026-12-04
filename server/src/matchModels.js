@@ -37,7 +37,7 @@ const lineupPlayer = new Schema(
 const matchSchema = new Schema(
   {
     title: String,
-    code: { type: String, unique: true, sparse: true, index: true },
+    code: { type: String, unique: true, sparse: true },
     scorerCode: { type: String, unique: true, sparse: true },
     type: { type: String, enum: ['local', 'international'], default: 'local' },
     countsForStats: { type: Boolean, default: true },
