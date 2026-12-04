@@ -11,7 +11,7 @@ import {
   replayGame,
   RulesError,
   runRates,
-} from './game.js';
+} from '../src/engine.js';
 
 const squad = (prefix) =>
   Array.from({ length: 5 }, (_, index) => ({

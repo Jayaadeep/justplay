@@ -5,7 +5,7 @@ import {
   prepareUndo,
   replayGame,
   RulesError,
-} from './game.js';
+} from './engine.js';
 
 export function projectOperation(game, history, operation) {
   const { clientEventId: id, action: requested, inningsNumber: expected } = operation;
